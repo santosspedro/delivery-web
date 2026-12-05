@@ -1,0 +1,35 @@
+:root {
+--color-white:       #FFFFFF;
+--color-off-white:   #F8F9FA;
+--color-red:         #EA1D2C;
+--color-red-dark:    #C81422;
+--color-black:       #2B2B2B;
+--color-gray-mid:    #717171;
+--color-gray-light:  #E6E6E6;
+
+--color-success:     #28A745;
+--color-error:       #EA1D2C;
+
+--bg-primary:        var(--color-white);
+--bg-secondary:      var(--color-off-white);
+--text-primary:      var(--color-black);
+--text-secondary:    var(--color-gray-mid);
+--border-color:      var(--color-gray-light);
+
+--font-body:         'Segoe UI', Arial, sans-serif;
+
+--space-1:   4px;
+--space-2:   8px;
+--space-3:   12px;
+--space-4:   16px;
+--space-5:   24px;
+--space-6:   32px;
+
+--radius-sm:   4px;
+--radius-md:   6px;
+--radius-lg:   8px;
+--radius-full: 999px;
+
+--container-max: 1200px;
+--container-sm:  560px;
+}
