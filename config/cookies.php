@@ -94,6 +94,17 @@ function exigirLojista() {
   return $usuario;
 }
 
+function exigirCliente() {
+  $usuario = exigirLogin();
+
+  if ($usuario['tipo'] !== 'cliente') {
+    header('Location: gerenciar_cardapio.php');
+    exit;
+  }
+
+  return $usuario;
+}
+
 function buscarRestaurantePorEmail($email) {
   $emailLimpo = strtolower(trim($email));
   $restaurantes = lerDadosCookie('delivery_restaurantes');
@@ -117,6 +128,45 @@ function buscarRestaurantePorId($restauranteId) {
   }
 
   return null;
+}
+
+function buscarProdutoPorId($produtoId) {
+  $produtos = lerDadosCookie('delivery_produtos');
+
+  foreach ($produtos as $produto) {
+    if ((int)$produto['id'] === (int)$produtoId) {
+      return $produto;
+    }
+  }
+
+  return null;
+}
+
+function nomeCookieCarrinho($usuarioId) {
+  return 'delivery_carrinho_' . (int)$usuarioId;
+}
+
+function lerCarrinhoUsuario($usuarioId) {
+  return lerDadosCookie(nomeCookieCarrinho($usuarioId));
+}
+
+function salvarCarrinhoUsuario($usuarioId, $itens) {
+  salvarDadosCookie(nomeCookieCarrinho($usuarioId), $itens);
+}
+
+function limparCarrinhoUsuario($usuarioId) {
+  limparCookie(nomeCookieCarrinho($usuarioId));
+}
+
+function contarItensCarrinho($usuarioId) {
+  $itens = lerCarrinhoUsuario($usuarioId);
+  $total = 0;
+
+  foreach ($itens as $item) {
+    $total += (int)($item['quantidade'] ?? 1);
+  }
+
+  return $total;
 }
 
 function salvarImagemUpload($arquivo, $subpasta) {

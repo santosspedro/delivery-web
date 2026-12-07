@@ -54,6 +54,7 @@ $formasLabel = [
           <?php if (!empty($pedidoEncontrado['restaurante_nome'])): ?>
             <p><strong>Restaurante:</strong> <?php echo htmlspecialchars($pedidoEncontrado['restaurante_nome']); ?></p>
           <?php endif; ?>
+
           <p>
             <strong>Entrega:</strong>
             <?php
@@ -61,10 +62,24 @@ $formasLabel = [
               echo htmlspecialchars("{$end['rua']}, {$end['numero']} - {$end['bairro']} ({$end['cidade']}/{$end['estado']})");
             ?>
           </p>
+
           <p>
             <strong>Pagamento:</strong>
             <?php echo htmlspecialchars($formasLabel[$pedidoEncontrado['forma_pagamento']] ?? $pedidoEncontrado['forma_pagamento']); ?>
           </p>
+
+          <?php if (!empty($pedidoEncontrado['itens'])): ?>
+            <p style="margin-top: 10px;"><strong>Itens do Pedido:</strong></p>
+            <ul style="margin: 6px 0 10px 18px; color: var(--text-secondary);">
+              <?php foreach ($pedidoEncontrado['itens'] as $item): ?>
+                <li>
+                  <?php echo (int)$item['quantidade']; ?>x <?php echo htmlspecialchars($item['nome']); ?> —
+                  R$ <?php echo number_format((float)$item['preco'] * (int)$item['quantidade'], 2, ',', '.'); ?>
+                </li>
+              <?php endforeach; ?>
+            </ul>
+          <?php endif; ?>
+
           <p>
             <strong>Total:</strong>
             R$ <?php echo number_format((float)$pedidoEncontrado['total'], 2, ',', '.'); ?>

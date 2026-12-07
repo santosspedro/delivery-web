@@ -3,6 +3,51 @@ require_once '../config/cookies.php';
 
 $usuario = exigirLogin();
 $ehLojista = $usuario['tipo'] === 'lojista';
+$mensagemCarrinho = '';
+
+if (!$ehLojista && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'adicionar_carrinho') {
+  $produtoId = (int)($_POST['produto_id'] ?? 0);
+  $restauranteIdPost = (int)($_POST['restaurante_id'] ?? 0);
+  $produto = buscarProdutoPorId($produtoId);
+
+  if ($produto && (int)$produto['restaurante_id'] === $restauranteIdPost) {
+    $carrinho = lerCarrinhoUsuario($usuario['id']);
+
+    //se tiver uma sacola e adicionar produto de outro restaurante, cria uma sacola nova
+    if (!empty($carrinho) && (int)($carrinho[0]['restaurante_id'] ?? 0) !== $restauranteIdPost) {
+      $carrinho = [];
+    }
+
+    $encontrado = false;
+    foreach ($carrinho as &$item) {
+      if ((int)$item['id'] === $produtoId) {
+        $item['quantidade'] = (int)$item['quantidade'] + 1;
+        $encontrado = true;
+        break;
+      }
+    }
+    unset($item);
+
+    if (!$encontrado) {
+      $carrinho[] = [
+        'id' => (int)$produto['id'],
+        'restaurante_id' => $restauranteIdPost,
+        'nome' => $produto['nome'],
+        'preco' => (float)$produto['preco'],
+        'imagem' => $produto['imagem'] ?? '',
+        'quantidade' => 1
+      ];
+    }
+
+    salvarCarrinhoUsuario($usuario['id'], $carrinho);
+    header('Location: cardapio.php?id=' . $restauranteIdPost . '&adicionado=1');
+    exit;
+  }
+}
+
+if (isset($_GET['adicionado']) && $_GET['adicionado'] === '1') {
+  $mensagemCarrinho = 'Item adicionado à sua sacola!';
+}
 
 if ($ehLojista) {
   $minhaLoja = buscarRestaurantePorEmail($usuario['email']);
@@ -23,6 +68,8 @@ if ($ehLojista) {
   $restauranteId = isset($_GET['id']) ? (int)$_GET['id'] : 0;
   $restaurante = $restauranteId > 0 ? buscarRestaurantePorId($restauranteId) : null;
 }
+
+$qtdCarrinho = !$ehLojista ? contarItensCarrinho($usuario['id']) : 0;
 
 $produtosPorCategoria = [];
 $listaRestaurantes = [];
@@ -73,6 +120,10 @@ if (!$restaurante) {
         <?php echo $ehLojista ? 'Lojista' : 'Cliente'; ?>: <?php echo htmlspecialchars($usuario['nome']); ?>
       </span>
 
+      <?php if (!$ehLojista): ?>
+        <a href="carrinho.php" class="btn-header">Sacola (<?php echo $qtdCarrinho; ?>)</a>
+      <?php endif; ?>
+
       <?php if ($ehLojista): ?>
         <a href="gerenciar_cardapio.php" class="btn-header">Voltar ao Painel</a>
       <?php elseif ($restaurante): ?>
@@ -85,8 +136,15 @@ if (!$restaurante) {
 
   <main class="container">
 
+    <?php if ($mensagemCarrinho !== ''): ?>
+      <p class="msg msg-success">
+        <?php echo htmlspecialchars($mensagemCarrinho); ?>
+        <a href="carrinho.php" style="text-decoration: underline; font-weight: bold; margin-left: 8px;">Ver Sacola →</a>
+      </p>
+    <?php endif; ?>
+
     <?php if (!$restaurante): ?>
-      <!-- RESTAURANTES DISPONÍVEIS (CLIENTE) -->
+      <!-- restaurantes disponiveis -->
       <section>
         <h1 class="section-title">Restaurantes Disponíveis</h1>
 
@@ -118,7 +176,7 @@ if (!$restaurante) {
       </section>
 
     <?php else: ?>
-      <!-- CARDÁPIO DO RESTAURANTE -->
+      <!-- cardápio do restaurante -->
       <section class="store-banner">
         <?php if (!empty($restaurante['imagem'])): ?>
           <img src="<?php echo htmlspecialchars($restaurante['imagem']); ?>" alt="<?php echo htmlspecialchars($restaurante['nome']); ?>" class="store-logo">
@@ -167,6 +225,15 @@ if (!$restaurante) {
                   <?php endif; ?>
 
                   <p class="price">R$ <?php echo number_format((float)$prod['preco'], 2, ',', '.'); ?></p>
+
+                  <?php if (!$ehLojista): ?>
+                    <form method="POST" style="margin-top: 12px;">
+                      <input type="hidden" name="acao" value="adicionar_carrinho">
+                      <input type="hidden" name="produto_id" value="<?php echo (int)$prod['id']; ?>">
+                      <input type="hidden" name="restaurante_id" value="<?php echo (int)$restaurante['id']; ?>">
+                      <button type="submit" class="btn-primary">ADICIONAR À SACOLA</button>
+                    </form>
+                  <?php endif; ?>
                 </div>
               <?php endforeach; ?>
             </div>

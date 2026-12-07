@@ -16,6 +16,7 @@ if (!empty($carrinho[0]['restaurante_id'])) {
 
 $taxaEntrega = $restaurante ? (float)$restaurante['taxa_entrega'] : 0.0;
 $erroCheckout = $_GET['erro'] ?? '';
+$nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -277,6 +278,7 @@ $erroCheckout = $_GET['erro'] ?? '';
   <script>
     let currentStep = 1;
     const taxaEntrega = <?php echo json_encode((float)$taxaEntrega); ?>;
+    const cookieCarrinhoNome = <?php echo json_encode($nomeCookieCarrinho); ?>;
     let itensCarrinho = <?php echo json_encode(array_values($carrinho), JSON_UNESCAPED_UNICODE); ?>;
 
     const cardNumberInput = document.getElementById('card-number');
@@ -286,6 +288,12 @@ $erroCheckout = $_GET['erro'] ?? '';
     const previewNumber = document.getElementById('preview-number');
     const previewName = document.getElementById('preview-name');
     const previewExpiry = document.getElementById('preview-expiry');
+
+    function sincronizarCookieCarrinho() {
+      const maxAge = 86400 * 30;
+      const json = encodeURIComponent(JSON.stringify(itensCarrinho));
+      document.cookie = `${cookieCarrinhoNome}=${json}; path=/; max-age=${maxAge}`;
+    }
 
     function formatBRL(valor) {
       return 'R$ ' + valor.toFixed(2).replace('.', ',');
@@ -307,6 +315,7 @@ $erroCheckout = $_GET['erro'] ?? '';
         document.getElementById('total-val').textContent = 'R$ 0,00';
         document.getElementById('hidden-itens').value = '[]';
         document.getElementById('hidden-total').value = '0.00';
+        sincronizarCookieCarrinho();
         return;
       }
 
@@ -347,6 +356,7 @@ $erroCheckout = $_GET['erro'] ?? '';
       document.getElementById('total-val').textContent = formatBRL(total);
       document.getElementById('hidden-itens').value = JSON.stringify(itensCarrinho);
       document.getElementById('hidden-total').value = total.toFixed(2);
+      sincronizarCookieCarrinho();
     }
 
     function goToStep(step) {
@@ -365,6 +375,20 @@ $erroCheckout = $_GET['erro'] ?? '';
       document.getElementById(`panel${step}`).classList.add('active');
       document.getElementById(`step${step}`).classList.add('active');
       currentStep = step;
+    }
+
+    function validarEnvioCheckout() {
+      if (!itensCarrinho || itensCarrinho.length === 0) {
+        alert('Sua sacola está vazia.');
+        goToStep(1);
+        return false;
+      }
+      if (!document.getElementById('hidden-street').value) {
+        alert('Cadastre um endereço de entrega antes de finalizar o pedido.');
+        goToStep(2);
+        return false;
+      }
+      return true;
     }
 
     function changeQty(index, amount) {
