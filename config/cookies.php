@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/conexao.php';
+
 define('TEMPO_COOKIE', time() + (86400 * 30));
 
 function lerDadosCookie($nomeCookie) {
@@ -34,16 +36,16 @@ function gerarProximoId($lista) {
 }
 
 function buscarUsuarioPorEmail($email) {
+  global $conexao;
+
   $emailLimpo = strtolower(trim($email));
-  $usuarios = lerDadosCookie('delivery_usuarios');
+  $consulta = $conexao->prepare(
+    'SELECT id, nome, email, senha, tipo FROM usuarios WHERE email = :email LIMIT 1'
+  );
+  $consulta->execute(['email' => $emailLimpo]);
+  $usuario = $consulta->fetch(PDO::FETCH_ASSOC);
 
-  foreach ($usuarios as $usuario) {
-    if (strtolower($usuario['email']) === $emailLimpo) {
-      return $usuario;
-    }
-  }
-
-  return null;
+  return $usuario ?: null;
 }
 
 function obterUsuarioLogado() {

@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $senha = $_POST['senha'] ?? '';
     $usuarioEncontrado = buscarUsuarioPorEmail($email);
 
-    if (!$usuarioEncontrado || $usuarioEncontrado['senha'] !== $senha) {
+    if (!$usuarioEncontrado || !password_verify($senha, $usuarioEncontrado['senha'])) {
       $mensagemErro = 'E-mail ou senha incorretos.';
     } else {
       definirUsuarioLogado($usuarioEncontrado);
@@ -45,18 +45,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (buscarUsuarioPorEmail($email)) {
       $mensagemErro = 'Este e-mail já possui uma conta cadastrada.';
     } else {
-      $usuarios = lerDadosCookie('delivery_usuarios');
-
-      $novoUsuario = [
-        'id' => gerarProximoId($usuarios),
+      $consulta = $conexao->prepare(
+        'INSERT INTO usuarios (nome, email, senha, tipo) VALUES (:nome, :email, :senha, :tipo)'
+      );
+      $consulta->execute([
         'nome' => $nome,
         'email' => $email,
-        'senha' => $senha,
+        'senha' => password_hash($senha, PASSWORD_DEFAULT),
+        'tipo' => $tipo
+      ]);
+
+      $novoUsuario = [
+        'id' => (int)$conexao->lastInsertId(),
+        'nome' => $nome,
+        'email' => $email,
         'tipo' => $tipo
       ];
-
-      $usuarios[] = $novoUsuario;
-      salvarDadosCookie('delivery_usuarios', $usuarios);
       definirUsuarioLogado($novoUsuario);
 
       header('Location: ' . ($tipo === 'lojista' ? 'cadastrar_restaurante.php' : 'cardapio.php'));
