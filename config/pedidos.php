@@ -1,21 +1,4 @@
 <?php
-/*
- * Funções do histórico e do acompanhamento de pedidos (Integrante 5).
- *
- * O projeto não usa banco de dados: os pedidos ficam no cookie 'delivery_pedidos',
- * gravado por salvar_pedido.php. Todas as funções começam com "pedidos" para não
- * colidir com as dos outros módulos.
- *
- * STATUS DO PEDIDO
- * salvar_pedido.php não grava status. Por isso:
- *   1) se houver um status definido para o pedido (cookie 'delivery_status_pedidos'),
- *      ele vale. O painel do lojista pode defini-lo chamando
- *      pedidosDefinirStatus($pedidoId, 'em_preparo');
- *   2) senão, o status é SIMULADO pelo tempo que passou desde a criação do pedido
- *      (ajuste os minutos em PEDIDOS_SIMULACAO_MINUTOS).
- *
- * Valores de status: confirmado, em_preparo, saiu_para_entrega, entregue, cancelado
- */
 
 require_once __DIR__ . '/cookies.php';
 
