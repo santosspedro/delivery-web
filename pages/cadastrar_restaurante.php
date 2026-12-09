@@ -13,26 +13,49 @@ if ($restauranteAtual && !$modoEdicao) {
 
 $categoriasPadrao = ['Lanches', 'Pizzas', 'Marmitas', 'Açaí', 'Sorvete', 'Doces', 'Bebidas'];
 
+$nomeForm = $restauranteAtual['nome'] ?? '';
+$taxaForm = isset($restauranteAtual['taxa_entrega'])
+  ? number_format((float)$restauranteAtual['taxa_entrega'], 2, ',', '')
+  : '0,00';
+list($categoriaSelecionada, $valorCategoriaOutros) = categoriaParaCampo(
+  $restauranteAtual['categoria'] ?? '',
+  $categoriasPadrao
+);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $nome = trim($_POST['nome'] ?? '');
+  $categoriaSelect = trim($_POST['categoria'] ?? '');
+  $categoriaOutros = trim($_POST['categoria_outros'] ?? '');
   $categoria = categoriaDoPost();
-  $taxaEntrega = lerDecimal($_POST['taxa_entrega'] ?? '0');
+  $taxaDigitada = trim($_POST['taxa_entrega'] ?? '0');
+  $taxaEntrega = lerDecimal($taxaDigitada);
 
-  if ($nome === '' || $categoria === '' || $taxaEntrega === null || $taxaEntrega < 0) {
+  $nomeForm = $nome;
+  $taxaForm = $taxaDigitada;
+  if ($categoriaSelect === 'Outros') {
+    $categoriaSelecionada = 'Outros';
+    $valorCategoriaOutros = $categoriaOutros;
+  } else {
+    list($categoriaSelecionada, $valorCategoriaOutros) = categoriaParaCampo($categoria, $categoriasPadrao);
+  }
+
+  if ($nome === '' || $categoria === '' || $taxaEntrega === null || $taxaEntrega < 0 || $taxaEntrega > 99999999.99) {
     $mensagemErro = 'Preencha nome, categoria e uma taxa de entrega válida.';
+  } elseif (catalogoTamanhoTexto($nome) > 120 || catalogoTamanhoTexto($categoria) > 80) {
+    $mensagemErro = 'Nome (máx. 120) ou categoria (máx. 80) excede o limite de caracteres.';
   } else {
     try {
       $novaImagem = salvarImagemUpload($_FILES['imagem'] ?? null, 'restaurantes');
       restauranteSalvar($lojista['id'], $nome, $categoria, $taxaEntrega, $novaImagem);
 
-      redirecionar('gerenciar_cardapio.php');
+      redirecionar('gerenciar_cardapio.php?msg=loja_salva');
+    } catch (PDOException $erro) {
+      $mensagemErro = 'Erro ao salvar os dados do restaurante no banco de dados.';
     } catch (Exception $erro) {
       $mensagemErro = $erro->getMessage();
     }
   }
 }
-
-list($categoriaSelecionada, $valorCategoriaOutros) = categoriaParaCampo($restauranteAtual['categoria'] ?? '', $categoriasPadrao);
 
 $raiz = '../';
 $usuario = $lojista;
@@ -60,8 +83,9 @@ require __DIR__ . '/../includes/header.php';
             type="text"
             id="nome"
             name="nome"
+            maxlength="120"
             placeholder="Ex: Pizzaria Central"
-            value="<?php echo e($restauranteAtual['nome'] ?? ''); ?>"
+            value="<?php echo e($nomeForm); ?>"
             required
           >
         </div>
@@ -76,7 +100,7 @@ require __DIR__ . '/../includes/header.php';
               id="taxa_entrega"
               name="taxa_entrega"
               placeholder="Ex: 5,00"
-              value="<?php echo isset($restauranteAtual['taxa_entrega']) ? number_format((float)$restauranteAtual['taxa_entrega'], 2, ',', '') : '0,00'; ?>"
+              value="<?php echo e($taxaForm); ?>"
               required
             >
           </div>

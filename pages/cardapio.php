@@ -1,16 +1,31 @@
 <?php
 require_once __DIR__ . '/../config/app.php';
 
-// O cardápio é público: visitantes veem, mas só cliente logado adiciona à sacola.
 $usuario = obterUsuarioLogado();
 $ehCliente = $usuario && $usuario['tipo'] === 'cliente';
 $ehLojista = $usuario && $usuario['tipo'] === 'lojista';
 
-$restauranteId = (int)($_GET['id_restaurante'] ?? $_POST['restaurante_id'] ?? 0);
-$restaurante = $restauranteId > 0 ? restauranteBuscarPorId($restauranteId) : null;
+$restauranteId = (int)($_GET['id_restaurante'] ?? $_GET['id'] ?? $_POST['restaurante_id'] ?? 0);
 
-if (!$restaurante) {
-  redirecionar('../index.php');
+// Regra do lojista: visualiza apenas o próprio cardápio
+if ($ehLojista) {
+  $minhaLoja = restauranteDoUsuario($usuario['id']);
+
+  if (!$minhaLoja) {
+    redirecionar('cadastrar_restaurante.php');
+  }
+
+  if ($restauranteId !== (int)$minhaLoja['id']) {
+    redirecionar('cardapio.php?id_restaurante=' . (int)$minhaLoja['id']);
+  }
+
+  $restaurante = $minhaLoja;
+} else {
+  $restaurante = $restauranteId > 0 ? restauranteBuscarPorId($restauranteId) : null;
+
+  if (!$restaurante) {
+    redirecionar('../index.php');
+  }
 }
 
 $urlCardapio = 'cardapio.php?id_restaurante=' . (int)$restaurante['id'];
@@ -23,7 +38,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'adicion
   $produto = produtoBuscar((int)($_POST['produto_id'] ?? 0));
 
   if ($produto && (int)$produto['restaurante_id'] === (int)$restaurante['id']) {
-    // se a sacola era de outro restaurante, ela é substituída
     $substituiu = carrinhoAdicionar($produto);
     redirecionar($urlCardapio . '&adicionado=' . ($substituiu ? '2' : '1'));
   }
@@ -42,7 +56,7 @@ $raiz = '../';
 $produtosPorCategoria = agruparPorCategoria(produtosDoRestaurante($restaurante['id']));
 
 $tituloPagina = $restaurante['nome'] . ' | Cardápio';
-$topbar = $ehLojista ? 'VISUALIZAÇÃO DO CARDÁPIO (MODO LOJISTA)' : 'CARDÁPIO — ' . strtoupper($restaurante['nome']);
+$topbar = $ehLojista ? 'VISUALIZAÇÃO DA SUA LOJA (MODO LOJISTA)' : 'CARDÁPIO — ' . strtoupper($restaurante['nome']);
 require __DIR__ . '/../includes/header.php';
 ?>
 
