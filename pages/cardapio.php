@@ -244,6 +244,5 @@ if (!$restaurante) {
     <?php endif; ?>
 
   </main>
-
 </body>
 </html>
