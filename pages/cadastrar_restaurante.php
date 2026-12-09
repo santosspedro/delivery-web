@@ -1,110 +1,56 @@
 <?php
-require_once '../config/cookies.php';
+require_once __DIR__ . '/../config/app.php';
 
 $lojista = exigirLojista();
-$emailLojista = strtolower(trim($lojista['email']));
-$modoEdicao = isset($_GET['editar']) && $_GET['editar'] === '1';
+$modoEdicao = ($_GET['editar'] ?? '') === '1';
 $mensagemErro = '';
 
-$restauranteAtual = buscarRestaurantePorEmail($emailLojista);
+$restauranteAtual = restauranteDoUsuario($lojista['id']);
 
 if ($restauranteAtual && !$modoEdicao) {
-  header('Location: gerenciar_cardapio.php');
-  exit;
+  redirecionar('gerenciar_cardapio.php');
 }
 
 $categoriasPadrao = ['Lanches', 'Pizzas', 'Marmitas', 'Açaí', 'Sorvete', 'Doces', 'Bebidas'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $nome = trim($_POST['nome'] ?? '');
-  $categoriaSelect = trim($_POST['categoria'] ?? '');
-  $categoriaOutros = trim($_POST['categoria_outros'] ?? '');
-  $categoria = $categoriaSelect === 'Outros' ? $categoriaOutros : $categoriaSelect;
-  $taxaDigitada = str_replace(',', '.', trim($_POST['taxa_entrega'] ?? '0'));
+  $categoria = categoriaDoPost();
+  $taxaEntrega = lerDecimal($_POST['taxa_entrega'] ?? '0');
 
-  if ($nome === '' || $categoria === '' || !is_numeric($taxaDigitada) || (float)$taxaDigitada < 0) {
+  if ($nome === '' || $categoria === '' || $taxaEntrega === null || $taxaEntrega < 0) {
     $mensagemErro = 'Preencha nome, categoria e uma taxa de entrega válida.';
   } else {
     try {
-      $taxaEntrega = (float)$taxaDigitada;
       $novaImagem = salvarImagemUpload($_FILES['imagem'] ?? null, 'restaurantes');
-      $restaurantes = lerDadosCookie('delivery_restaurantes');
+      restauranteSalvar($lojista['id'], $nome, $categoria, $taxaEntrega, $novaImagem);
 
-      if ($restauranteAtual) {
-        foreach ($restaurantes as &$item) {
-          if ((int)$item['id'] === (int)$restauranteAtual['id']) {
-            $item['nome'] = $nome;
-            $item['categoria'] = $categoria;
-            $item['taxa_entrega'] = $taxaEntrega;
-            if ($novaImagem) {
-              $item['imagem'] = $novaImagem;
-            }
-            break;
-          }
-        }
-        unset($item);
-      } else {
-        $restaurantes[] = [
-          'id' => gerarProximoId($restaurantes),
-          'usuario_id' => (int)$lojista['id'],
-          'lojista_email' => $emailLojista,
-          'nome' => $nome,
-          'categoria' => $categoria,
-          'taxa_entrega' => $taxaEntrega,
-          'imagem' => $novaImagem ?: ''
-        ];
-      }
-
-      salvarDadosCookie('delivery_restaurantes', $restaurantes);
-
-      header('Location: gerenciar_cardapio.php');
-      exit;
+      redirecionar('gerenciar_cardapio.php');
     } catch (Exception $erro) {
       $mensagemErro = $erro->getMessage();
     }
   }
 }
 
-$categoriaSalva = $restauranteAtual['categoria'] ?? '';
-$ehCategoriaCustom = $categoriaSalva !== '' && !in_array($categoriaSalva, $categoriasPadrao, true);
-$categoriaSelecionada = $ehCategoriaCustom ? 'Outros' : $categoriaSalva;
-$valorCategoriaOutros = $ehCategoriaCustom ? $categoriaSalva : '';
+list($categoriaSelecionada, $valorCategoriaOutros) = categoriaParaCampo($restauranteAtual['categoria'] ?? '', $categoriasPadrao);
+
+$raiz = '../';
+$usuario = $lojista;
+$titulo = $restauranteAtual ? 'Editar Meu Restaurante' : 'Cadastrar Meu Restaurante';
+$tituloPagina = $titulo . ' | Delivery';
+$topbar = 'ÁREA DO LOJISTA — ' . strtoupper($lojista['email']);
+require __DIR__ . '/../includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="pt-br">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><?php echo $restauranteAtual ? 'Editar Meu Restaurante' : 'Cadastrar Meu Restaurante'; ?> | Delivery</title>
-
-  <link rel="stylesheet" href="../css/variables.css">
-  <link rel="stylesheet" href="../css/stylesheet.css">
-</head>
-<body>
-
-  <div class="topbar">ÁREA DO LOJISTA — <?php echo htmlspecialchars(strtoupper($emailLojista)); ?></div>
-
-  <header>
-    <div class="logo">PAINEL DO LOJISTA</div>
-    <div class="header-actions">
-      <span class="user-tag">Lojista: <?php echo htmlspecialchars($lojista['nome']); ?></span>
-      <?php if ($restauranteAtual): ?>
-        <a href="gerenciar_cardapio.php" class="btn-header">Gerenciar Cardápio</a>
-        <a href="cardapio.php?id=<?php echo (int)$restauranteAtual['id']; ?>" class="btn-header">Ver Meu Cardápio</a>
-      <?php endif; ?>
-      <a href="login.php?sair=1" class="btn-header">Sair</a>
-    </div>
-  </header>
 
   <main class="container container-sm">
     <section class="panel-box">
-      <h1><?php echo $restauranteAtual ? 'Editar Meu Restaurante' : 'Cadastrar Meu Restaurante'; ?></h1>
+      <h1><?php echo $titulo; ?></h1>
       <p class="subtitle">
         <?php echo $restauranteAtual ? 'Atualize os dados da sua loja.' : 'Cadastre a única loja permitida para o seu e-mail.'; ?>
       </p>
 
       <?php if ($mensagemErro !== ''): ?>
-        <p class="msg msg-error"><?php echo htmlspecialchars($mensagemErro); ?></p>
+        <p class="msg msg-error"><?php echo e($mensagemErro); ?></p>
       <?php endif; ?>
 
       <form method="POST" enctype="multipart/form-data" class="form-stack">
@@ -115,24 +61,13 @@ $valorCategoriaOutros = $ehCategoriaCustom ? $categoriaSalva : '';
             id="nome"
             name="nome"
             placeholder="Ex: Pizzaria Central"
-            value="<?php echo htmlspecialchars($restauranteAtual['nome'] ?? ''); ?>"
+            value="<?php echo e($restauranteAtual['nome'] ?? ''); ?>"
             required
           >
         </div>
 
         <div class="form-row">
-          <div class="form-group">
-            <label for="categoria">Categoria</label>
-            <select id="categoria" name="categoria" onchange="alternarCategoriaOutros()" required>
-              <option value="" disabled <?php echo $categoriaSelecionada === '' ? 'selected' : ''; ?>>Selecione...</option>
-              <?php foreach ($categoriasPadrao as $cat): ?>
-                <option value="<?php echo htmlspecialchars($cat); ?>" <?php echo $categoriaSelecionada === $cat ? 'selected' : ''; ?>>
-                  <?php echo htmlspecialchars($cat); ?>
-                </option>
-              <?php endforeach; ?>
-              <option value="Outros" <?php echo $categoriaSelecionada === 'Outros' ? 'selected' : ''; ?>>Outros</option>
-            </select>
-          </div>
+          <?php renderCategoriaSelect($categoriasPadrao, $categoriaSelecionada, true); ?>
 
           <div class="form-group">
             <label for="taxa_entrega">Taxa de Entrega (R$)</label>
@@ -147,22 +82,12 @@ $valorCategoriaOutros = $ehCategoriaCustom ? $categoriaSalva : '';
           </div>
         </div>
 
-        <div class="form-group" id="grupo-categoria-outros" style="display: <?php echo $categoriaSelecionada === 'Outros' ? 'flex' : 'none'; ?>;">
-          <label for="categoria_outros">Digite a Categoria</label>
-          <input
-            type="text"
-            id="categoria_outros"
-            name="categoria_outros"
-            placeholder="Ex: Árabe, Vegana, Cafeteria..."
-            value="<?php echo htmlspecialchars($valorCategoriaOutros); ?>"
-            <?php echo $categoriaSelecionada === 'Outros' ? 'required' : ''; ?>
-          >
-        </div>
+        <?php renderCategoriaOutros('Digite a Categoria', 'Ex: Árabe, Vegana, Cafeteria...', $valorCategoriaOutros, $categoriaSelecionada); ?>
 
         <div class="form-group">
           <label for="imagem">Imagem / Logo do Restaurante</label>
           <?php if (!empty($restauranteAtual['imagem'])): ?>
-            <img src="<?php echo htmlspecialchars($restauranteAtual['imagem']); ?>" alt="Imagem atual" class="thumb-preview">
+            <img src="<?php echo e(urlImagem($restauranteAtual['imagem'], $raiz)); ?>" alt="Imagem atual" class="thumb-preview">
           <?php endif; ?>
           <input type="file" id="imagem" name="imagem" accept=".jpg,.jpeg,.png,.gif,.webp">
         </div>
@@ -178,20 +103,4 @@ $valorCategoriaOutros = $ehCategoriaCustom ? $categoriaSalva : '';
     </section>
   </main>
 
-  <script>
-    function alternarCategoriaOutros() {
-      const select = document.getElementById('categoria')
-      const grupo = document.getElementById('grupo-categoria-outros')
-      const input = document.getElementById('categoria_outros')
-      const ehOutros = select.value === 'Outros'
-
-      grupo.style.display = ehOutros ? 'flex' : 'none'
-      input.required = ehOutros
-      if (!ehOutros) {
-        input.value = ''
-      }
-    }
-  </script>
-
-</body>
-</html>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -1,4 +1,3 @@
-/* Estilos da tela "Meus Pedidos".*/
 
 .container-pedidos {
 max-width: 860px;
@@ -41,7 +40,6 @@ font-size: 13px;
 color: var(--text-secondary);
 }
 
-/* ETIQUETA DE STATUS */
 .badge-status {
 display: inline-block;
 padding: 5px 12px;
@@ -51,13 +49,12 @@ font-weight: bold;
 white-space: nowrap;
 }
 
-.status-confirmado { background-color: #FFF4D6; color: #8A5A00; }
+.status-pendente { background-color: #FFF4D6; color: #8A5A00; }
 .status-em_preparo { background-color: #FFE5DB; color: #B93A0B; }
 .status-saiu_para_entrega { background-color: #DEEBFF; color: #1B4DB1; }
 .status-entregue { background-color: #EAF9EE; color: var(--color-success); }
 .status-cancelado { background-color: var(--color-gray-light); color: var(--color-gray-mid); }
 
-/* LINHA DO TEMPO */
 .timeline {
 list-style: none;
 display: flex;
@@ -126,7 +123,6 @@ font-size: 14px;
 margin-bottom: var(--space-3);
 }
 
-/* ITENS E TOTAIS */
 .pedido-itens {
 list-style: none;
 border-top: 1px solid var(--border-color);
@@ -170,7 +166,6 @@ font-size: 13px;
 color: var(--text-secondary);
 }
 
-/* AÇÕES */
 .pedido-acoes {
 display: flex;
 align-items: center;

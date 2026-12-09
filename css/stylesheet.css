@@ -438,3 +438,18 @@ grid-template-columns: 1fr;
 grid-template-columns: 1fr;
 }
 }
+
+/* RODAPÉ (todas as páginas) */
+.site-footer {
+  border-top: 2px solid var(--color-red);
+  background-color: var(--bg-primary);
+  color: var(--text-secondary);
+  text-align: center;
+  font-size: 13px;
+  padding: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+.logo a {
+  color: inherit;
+}

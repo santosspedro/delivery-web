@@ -1,45 +1,23 @@
 <?php
-require_once '../config/cookies.php';
+require_once __DIR__ . '/../config/app.php';
 
 $usuario = exigirCliente();
-$carrinho = lerCarrinhoUsuario($usuario['id']);
+$sacola = carrinhoDetalhado();
 
-if (empty($carrinho)) {
-  header('Location: carrinho.php');
-  exit;
+if (empty($sacola['itens'])) {
+  redirecionar('carrinho.php');
 }
 
-$restaurante = null;
-if (!empty($carrinho[0]['restaurante_id'])) {
-  $restaurante = buscarRestaurantePorId((int)$carrinho[0]['restaurante_id']);
-}
-
-$taxaEntrega = $restaurante ? (float)$restaurante['taxa_entrega'] : 0.0;
+$restaurante = $sacola['restaurante'];
+$qtdItens = array_sum(array_column($sacola['itens'], 'quantidade'));
 $erroCheckout = $_GET['erro'] ?? '';
-$nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
+
+$raiz = '../';
+$tituloPagina = 'Checkout | Delivery';
+$topbar = 'FINALIZAR PEDIDO — ' . strtoupper($usuario['nome']);
+$cssExtras = ['checkout.css'];
+require __DIR__ . '/../includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="pt-br">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Checkout | Delivery</title>
-  <link rel="stylesheet" href="../css/variables.css">
-  <link rel="stylesheet" href="../css/stylesheet.css">
-  <link rel="stylesheet" href="../css/checkout.css">
-</head>
-<body>
-
-  <div class="topbar">FINALIZAR PEDIDO — <?php echo htmlspecialchars(strtoupper($usuario['nome'])); ?></div>
-
-  <header>
-    <div class="logo"><a href="cardapio.php">DELIVERY</a></div>
-    <div class="header-actions">
-      <span class="user-tag">Cliente: <?php echo htmlspecialchars($usuario['nome']); ?></span>
-      <a href="cardapio.php<?php echo $restaurante ? '?id=' . (int)$restaurante['id'] : ''; ?>" class="btn-header">Cardápio</a>
-      <a href="login.php?sair=1" class="btn-header">Sair</a>
-    </div>
-  </header>
 
   <!-- steps (bolinhas na parte de cima) -->
   <div class="progress-bar">
@@ -63,7 +41,7 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
 
   <?php if ($erroCheckout !== ''): ?>
     <div class="container" style="padding-bottom: 0;">
-      <p class="msg msg-error"><?php echo htmlspecialchars($erroCheckout); ?></p>
+      <p class="msg msg-error"><?php echo e($erroCheckout); ?></p>
     </div>
   <?php endif; ?>
 
@@ -73,11 +51,33 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
 
         <!-- 1 sacola -->
         <div class="panel active" id="panel1">
-          <h2 class="panel-title">Sua Sacola<?php echo $restaurante ? ' — ' . htmlspecialchars($restaurante['nome']) : ''; ?></h2>
-          <div id="cart-items-list"></div>
+          <h2 class="panel-title">Sua Sacola — <?php echo e($restaurante['nome']); ?></h2>
+
+          <?php foreach ($sacola['itens'] as $item): ?>
+            <div class="cart-item">
+              <div class="cart-img">
+                <?php if (!empty($item['imagem'])): ?>
+                  <img src="<?php echo e(urlImagem($item['imagem'], $raiz)); ?>" alt="<?php echo e($item['nome']); ?>">
+                <?php else: ?>
+                  ITEM
+                <?php endif; ?>
+              </div>
+              <div class="cart-info">
+                <div class="cart-brand"><?php echo e($restaurante['nome']); ?></div>
+                <div class="cart-name"><?php echo e($item['nome']); ?></div>
+                <div class="cart-details">Unitário: <?php echo moeda($item['preco']); ?></div>
+                <div class="cart-qty-price">
+                  <div class="qty-num">Qtd: <?php echo $item['quantidade']; ?></div>
+                  <div class="cart-price"><?php echo moeda($item['total']); ?></div>
+                </div>
+              </div>
+            </div>
+          <?php endforeach; ?>
+
+          <a href="carrinho.php" class="btn-checkout-secondary">Alterar itens da sacola</a>
 
           <button type="button" class="btn-checkout-primary" onclick="goToStep(2)">Continuar para Entrega</button>
-          <a href="cardapio.php<?php echo $restaurante ? '?id=' . (int)$restaurante['id'] : ''; ?>" class="btn-checkout-secondary">← Continuar Comprando</a>
+          <a href="cardapio.php?id_restaurante=<?php echo (int)$restaurante['id']; ?>" class="btn-checkout-secondary">← Continuar Comprando</a>
         </div>
 
         <!-- 2 endereço -->
@@ -89,10 +89,7 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
 
           <button type="button" class="btn-add-address" onclick="openModal()">
             <span>+</span> Cadastrar Novo Endereço
-          </button>
-
-          <input type="hidden" name="restaurante_id" value="<?php echo $restaurante ? (int)$restaurante['id'] : 0; ?>">
-          <input type="hidden" name="taxa_entrega" value="<?php echo number_format($taxaEntrega, 2, '.', ''); ?>">
+          </button>">">
           <input type="hidden" name="addr_alias" id="hidden-alias">
           <input type="hidden" name="addr_cep" id="hidden-cep">
           <input type="hidden" name="addr_street" id="hidden-street">
@@ -100,8 +97,6 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
           <input type="hidden" name="addr_bairro" id="hidden-bairro">
           <input type="hidden" name="addr_city" id="hidden-city">
           <input type="hidden" name="addr_state" id="hidden-state">
-          <input type="hidden" name="itens_json" id="hidden-itens">
-          <input type="hidden" name="total_pedido" id="hidden-total">
 
           <div class="shipping-section" id="shipping-section" style="display:none;">
             <div class="section-subtitle">Opção de Entrega</div>
@@ -112,7 +107,7 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
                 <div class="shipping-desc">Entrega rápida no endereço selecionado</div>
               </div>
               <div class="shipping-price">
-                <?php echo $taxaEntrega > 0 ? 'R$ ' . number_format($taxaEntrega, 2, ',', '.') : 'Grátis'; ?>
+                <?php echo textoTaxa($sacola['taxa']); ?>
               </div>
             </div>
           </div>
@@ -215,16 +210,16 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
         <h3 class="summary-title">Resumo do Pedido</h3>
         <div class="summary-line">
           <span>Subtotal</span>
-          <span id="subtotal-val">R$ 0,00</span>
+          <span id="subtotal-val"><?php echo moeda($sacola['subtotal']); ?></span>
         </div>
         <div class="summary-line">
           <span>Taxa de entrega</span>
-          <span id="shipping-val"><?php echo $taxaEntrega > 0 ? 'R$ ' . number_format($taxaEntrega, 2, ',', '.') : 'Grátis'; ?></span>
+          <span id="shipping-val"><?php echo textoTaxa($sacola['taxa']); ?></span>
         </div>
         <div class="summary-divider"></div>
         <div class="summary-line total">
           <span>Total</span>
-          <span id="total-val">R$ 0,00</span>
+          <span id="total-val"><?php echo moeda($sacola['total']); ?></span>
         </div>
       </div>
     </div>
@@ -278,9 +273,7 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
 
   <script>
     let currentStep = 1;
-    const taxaEntrega = <?php echo json_encode((float)$taxaEntrega); ?>;
-    const cookieCarrinhoNome = <?php echo json_encode($nomeCookieCarrinho); ?>;
-    let itensCarrinho = <?php echo json_encode(array_values($carrinho), JSON_UNESCAPED_UNICODE); ?>;
+    const qtdItens = <?php echo (int)$qtdItens; ?>;
 
     let enderecosCadastrados = [];
     let enderecoSelecionadoIdx = -1;
@@ -296,16 +289,6 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
     const cepInput = document.getElementById('addr-cep');
     const cepStatus = document.getElementById('cep-status');
     let ultimoCepConsultado = '';
-
-    function sincronizarCookieCarrinho() {
-      const maxAge = 86400 * 30;
-      const json = encodeURIComponent(JSON.stringify(itensCarrinho));
-      document.cookie = `${cookieCarrinhoNome}=${json}; path=/; max-age=${maxAge}`;
-    }
-
-    function formatBRL(valor) {
-      return 'R$ ' + valor.toFixed(2).replace('.', ',');
-    }
 
     function escapeHtml(text) {
       const div = document.createElement('div');
@@ -395,62 +378,8 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
       });
     }
 
-    function renderCart() {
-      const container = document.getElementById('cart-items-list');
-      let subtotal = 0;
-
-      if (!itensCarrinho || itensCarrinho.length === 0) {
-        container.innerHTML = '<p class="empty-text">Sua sacola está vazia.</p>';
-        document.getElementById('subtotal-val').textContent = 'R$ 0,00';
-        document.getElementById('total-val').textContent = 'R$ 0,00';
-        document.getElementById('hidden-itens').value = '[]';
-        document.getElementById('hidden-total').value = '0.00';
-        sincronizarCookieCarrinho();
-        return;
-      }
-
-      container.innerHTML = '';
-      itensCarrinho.forEach((item, index) => {
-        const preco = parseFloat(item.preco);
-        const qtd = parseInt(item.quantidade);
-        const itemTotal = preco * qtd;
-        subtotal += itemTotal;
-
-        const thumb = item.imagem
-          ? `<img src="${escapeHtml(item.imagem)}" alt="${escapeHtml(item.nome)}">`
-          : 'ITEM';
-
-        container.innerHTML += `
-          <div class="cart-item">
-            <div class="cart-img">${thumb}</div>
-            <div class="cart-info">
-              <div class="cart-brand">Produto</div>
-              <div class="cart-name">${escapeHtml(item.nome)}</div>
-              <div class="cart-details">Unitário: ${formatBRL(preco)}</div>
-              <div class="cart-qty-price">
-                <div class="qty-selector">
-                  <button type="button" class="qty-btn" onclick="changeQty(${index}, -1)">−</button>
-                  <div class="qty-num">${qtd}</div>
-                  <button type="button" class="qty-btn" onclick="changeQty(${index}, 1)">+</button>
-                </div>
-                <div class="cart-price">${formatBRL(itemTotal)}</div>
-                <button type="button" class="cart-remove" onclick="removeItem(${index})" title="Remover">✕</button>
-              </div>
-            </div>
-          </div>
-        `;
-      });
-
-      const total = subtotal + taxaEntrega;
-      document.getElementById('subtotal-val').textContent = formatBRL(subtotal);
-      document.getElementById('total-val').textContent = formatBRL(total);
-      document.getElementById('hidden-itens').value = JSON.stringify(itensCarrinho);
-      document.getElementById('hidden-total').value = total.toFixed(2);
-      sincronizarCookieCarrinho();
-    }
-
     function goToStep(step) {
-      if (step === 2 && itensCarrinho.length === 0) {
+      if (step === 2 && qtdItens === 0) {
         alert('Adicione pelo menos um item antes de continuar.');
         return;
       }
@@ -465,19 +394,6 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
       document.getElementById(`panel${step}`).classList.add('active');
       document.getElementById(`step${step}`).classList.add('active');
       currentStep = step;
-    }
-
-    function changeQty(index, amount) {
-      itensCarrinho[index].quantidade += amount;
-      if (itensCarrinho[index].quantidade < 1) {
-        itensCarrinho[index].quantidade = 1;
-      }
-      renderCart();
-    }
-
-    function removeItem(index) {
-      itensCarrinho.splice(index, 1);
-      renderCart();
     }
 
     function aplicarEnderecoNosInputs(addr) {
@@ -601,7 +517,6 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
       });
     }
 
-    renderCart();
   </script>
-</body>
-</html>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -1,53 +1,44 @@
 <?php
-require_once '../config/cookies.php';
-require_once '../config/pedidos.php';
+require_once __DIR__ . '/../config/app.php';
 
 $usuario = exigirCliente();
 
 /* ------------------------------------------------------------------ ações (POST) */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $acao = $_POST['acao'] ?? '';
-  $pedido = pedidosBuscarDoUsuario($usuario['id'], (int)($_POST['pedido_id'] ?? 0));
+  $pedido = pedidoDoCliente($usuario['id'], (int)($_POST['pedido_id'] ?? 0));
 
   if (!$pedido) {
-    header('Location: meus_pedidos.php?erro=' . urlencode('Pedido não encontrado.'));
-    exit;
+    redirecionar('meus_pedidos.php?erro=' . urlencode('Pedido não encontrado.'));
   }
 
   if ($acao === 'pedir_novamente') {
-    list($novaSacola, $indisponiveis) = pedidosMontarSacola($pedido);
+    list($restauranteId, $itens, $indisponiveis) = pedidoMontarSacola($pedido);
 
-    if (empty($novaSacola)) {
-      header('Location: meus_pedidos.php?aba=concluidos&erro=' . urlencode('Os produtos desse pedido não estão mais disponíveis.'));
-      exit;
+    if (empty($itens)) {
+      redirecionar('meus_pedidos.php?aba=concluidos&erro=' . urlencode('Os produtos desse pedido não estão mais disponíveis.'));
     }
 
-    salvarCarrinhoUsuario($usuario['id'], $novaSacola);
+    carrinhoSubstituir($restauranteId, $itens);
 
     if ($indisponiveis > 0) {
-      header('Location: meus_pedidos.php?aba=concluidos&ok=' . urlencode(
+      redirecionar('meus_pedidos.php?aba=concluidos&ok=' . urlencode(
         'Itens adicionados à sacola, mas ' . $indisponiveis . ' item(ns) não estão mais disponíveis. Abra a sacola para conferir.'
       ));
-      exit;
     }
 
-    header('Location: carrinho.php');
-    exit;
+    redirecionar('carrinho.php');
   }
 
   if ($acao === 'avaliar') {
-    $podeAvaliar = pedidosStatus($pedido) === 'entregue';
-
-    if ($podeAvaliar && pedidosSalvarNota($usuario['id'], $pedido['id'], $_POST['nota'] ?? 0)) {
-      header('Location: meus_pedidos.php?aba=concluidos&ok=' . urlencode('Obrigado pela sua avaliação!'));
-    } else {
-      header('Location: meus_pedidos.php?aba=concluidos&erro=' . urlencode('Não foi possível registrar a avaliação.'));
+    if (pedidoAvaliar($usuario['id'], $pedido['id'], $_POST['nota'] ?? 0)) {
+      redirecionar('meus_pedidos.php?aba=concluidos&ok=' . urlencode('Obrigado pela sua avaliação!'));
     }
-    exit;
+
+    redirecionar('meus_pedidos.php?aba=concluidos&erro=' . urlencode('Não foi possível registrar a avaliação.'));
   }
 
-  header('Location: meus_pedidos.php');
-  exit;
+  redirecionar('meus_pedidos.php');
 }
 
 /* ------------------------------------------------------------------ dados da tela */
@@ -58,10 +49,8 @@ $mensagemErro = $_GET['erro'] ?? '';
 $emAndamento = [];
 $concluidos = [];
 
-foreach (pedidosDoUsuario($usuario['id']) as $ped) {
-  $ped['status_atual'] = pedidosStatus($ped);
-
-  if (pedidosEmAndamento($ped['status_atual'])) {
+foreach (pedidosDoCliente($usuario['id']) as $ped) {
+  if (pedidosEmAndamento($ped['status'])) {
     $emAndamento[] = $ped;
   } else {
     $concluidos[] = $ped;
@@ -69,47 +58,27 @@ foreach (pedidosDoUsuario($usuario['id']) as $ped) {
 }
 
 $listaDaAba = $aba === 'concluidos' ? $concluidos : $emAndamento;
-$qtdCarrinho = contarItensCarrinho($usuario['id']);
+$qtdCarrinho = carrinhoContar();
 $chavesEtapas = array_keys(PEDIDOS_ETAPAS);
+
+$raiz = '../';
+$tituloPagina = 'Meus Pedidos | Delivery';
+$topbar = 'MEUS PEDIDOS — ' . strtoupper($usuario['nome']);
+$cssExtras = ['pedidos.css'];
+// Atualiza sozinho a cada 30 s para o cliente ver o status mudar
+$headExtra = ($aba === 'andamento' && !empty($emAndamento)) ? '<meta http-equiv="refresh" content="30">' : '';
+require __DIR__ . '/../includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="pt-br">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <?php if ($aba === 'andamento' && !empty($emAndamento)): ?>
-    <!-- Atualiza sozinho a cada 30 s para o cliente ver o status mudar -->
-    <meta http-equiv="refresh" content="30">
-  <?php endif; ?>
-  <title>Meus Pedidos | Delivery</title>
-
-  <link rel="stylesheet" href="../css/variables.css">
-  <link rel="stylesheet" href="../css/stylesheet.css">
-  <link rel="stylesheet" href="../css/pedidos.css">
-</head>
-<body>
-
-  <div class="topbar">MEUS PEDIDOS — <?php echo pedidosEscapar(strtoupper($usuario['nome'])); ?></div>
-
-  <header>
-    <div class="logo"><a href="cardapio.php">DELIVERY</a></div>
-    <div class="header-actions">
-      <span class="user-tag">Cliente: <?php echo pedidosEscapar($usuario['nome']); ?></span>
-      <a href="carrinho.php" class="btn-header">Sacola (<?php echo (int)$qtdCarrinho; ?>)</a>
-      <a href="cardapio.php" class="btn-header">Cardápio</a>
-      <a href="login.php?sair=1" class="btn-header">Sair</a>
-    </div>
-  </header>
 
   <main class="container container-pedidos">
     <h1 class="pedidos-titulo">Meus Pedidos</h1>
     <p class="subtitle">Acompanhe seus pedidos em andamento e veja o histórico.</p>
 
     <?php if ($mensagemOk !== ''): ?>
-      <p class="msg msg-success"><?php echo pedidosEscapar($mensagemOk); ?></p>
+      <p class="msg msg-success"><?php echo e($mensagemOk); ?></p>
     <?php endif; ?>
     <?php if ($mensagemErro !== ''): ?>
-      <p class="msg msg-error"><?php echo pedidosEscapar($mensagemErro); ?></p>
+      <p class="msg msg-error"><?php echo e($mensagemErro); ?></p>
     <?php endif; ?>
 
     <nav class="category-tabs">
@@ -128,23 +97,20 @@ $chavesEtapas = array_keys(PEDIDOS_ETAPAS);
         <?php else: ?>
           <p class="empty-text">Seus pedidos entregues ou cancelados aparecem aqui.</p>
         <?php endif; ?>
-        <a href="cardapio.php" class="btn-pedido">Escolher um restaurante</a>
+        <a href="../index.php" class="btn-pedido">Escolher um restaurante</a>
       </section>
     <?php endif; ?>
 
     <?php foreach ($listaDaAba as $ped):
-      $status = $ped['status_atual'];
-      $itens = is_array($ped['itens'] ?? null) ? $ped['itens'] : [];
-      $end = is_array($ped['endereco'] ?? null) ? $ped['endereco'] : [];
+      $status = $ped['status'];
       $indiceAtual = array_search($status, $chavesEtapas, true);
-      $nota = pedidosNotaDoPedido($usuario['id'], $ped['id']);
-      $pagamento = PEDIDOS_FORMAS_PAGAMENTO[$ped['forma_pagamento'] ?? ''] ?? ($ped['forma_pagamento'] ?? '');
+      $nota = (int)$ped['nota'];
     ?>
       <article class="pedido-card panel-box">
         <div class="pedido-topo">
           <div>
-            <h2 class="pedido-restaurante"><?php echo pedidosEscapar($ped['restaurante_nome'] ?? 'Restaurante'); ?></h2>
-            <p class="pedido-meta">Pedido #<?php echo (int)$ped['id']; ?> &bull; <?php echo pedidosEscapar($ped['criado_em'] ?? ''); ?></p>
+            <h2 class="pedido-restaurante"><?php echo e($ped['restaurante_nome']); ?></h2>
+            <p class="pedido-meta">Pedido #<?php echo (int)$ped['id']; ?> &bull; <?php echo e($ped['criado_em']); ?></p>
           </div>
           <?php echo pedidosBadgeStatus($status); ?>
         </div>
@@ -156,42 +122,36 @@ $chavesEtapas = array_keys(PEDIDOS_ETAPAS);
             ?>
               <li class="timeline-step <?php echo $classe; ?>">
                 <span class="timeline-dot"></span>
-                <?php echo pedidosEscapar(PEDIDOS_ETAPAS[$chave]); ?>
+                <?php echo e(PEDIDOS_ETAPAS[$chave]); ?>
               </li>
             <?php endforeach; ?>
           </ol>
 
           <p class="pedido-aviso">
             <?php if ($status === 'saiu_para_entrega'): ?>
-              Entregador: <strong><?php echo pedidosEscapar(pedidosEntregador($ped['id'])); ?></strong><br>
+              Entregador: <strong><?php echo e(pedidosEntregador($ped['id'])); ?></strong><br>
             <?php endif; ?>
-            <?php if (pedidosPrevisaoChegada($ped) !== ''): ?>
-              Previsão de chegada: <strong><?php echo pedidosEscapar(pedidosPrevisaoChegada($ped)); ?></strong>
-            <?php endif; ?>
+            Previsão de chegada: <strong><?php echo e(pedidosPrevisaoChegada($ped)); ?></strong>
           </p>
         <?php endif; ?>
 
         <ul class="pedido-itens">
-          <?php foreach ($itens as $item): ?>
+          <?php foreach ($ped['itens'] as $item): ?>
             <li>
-              <span><?php echo (int)($item['quantidade'] ?? 1); ?>x <?php echo pedidosEscapar($item['nome'] ?? 'Item'); ?></span>
-              <span><?php echo pedidosMoeda((float)($item['preco'] ?? 0) * (int)($item['quantidade'] ?? 1)); ?></span>
+              <span><?php echo (int)$item['quantidade']; ?>x <?php echo e($item['nome']); ?></span>
+              <span><?php echo moeda($item['preco'] * $item['quantidade']); ?></span>
             </li>
           <?php endforeach; ?>
         </ul>
 
-        <?php if (!empty($end['rua'])): ?>
-          <p class="pedido-endereco">
-            Entrega em: <?php echo pedidosEscapar(($end['rua'] ?? '') . ', ' . ($end['numero'] ?? '') . ' - ' . ($end['bairro'] ?? '') . ' (' . ($end['cidade'] ?? '') . '/' . ($end['estado'] ?? '') . ')'); ?>
-          </p>
-        <?php endif; ?>
+        <p class="pedido-endereco">Entrega em: <?php echo e(pedidosEnderecoTexto($ped['endereco'])); ?></p>
 
         <div class="pedido-totais">
           <div>
-            <div class="pedido-total-valor"><?php echo pedidosMoeda($ped['total'] ?? 0); ?></div>
+            <div class="pedido-total-valor"><?php echo moeda($ped['total']); ?></div>
             <div class="pedido-total-detalhe">
-              Subtotal <?php echo pedidosMoeda($ped['subtotal'] ?? 0); ?> + entrega <?php echo pedidosMoeda($ped['taxa_entrega'] ?? 0); ?>
-              &bull; <?php echo pedidosEscapar($pagamento); ?>
+              Subtotal <?php echo moeda($ped['subtotal']); ?> + entrega <?php echo moeda($ped['taxa_entrega']); ?>
+              &bull; <?php echo e(PEDIDOS_FORMAS_PAGAMENTO[$ped['forma_pagamento']] ?? $ped['forma_pagamento']); ?>
             </div>
           </div>
 
@@ -228,5 +188,4 @@ $chavesEtapas = array_keys(PEDIDOS_ETAPAS);
     <?php endforeach; ?>
   </main>
 
-</body>
-</html>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -1,248 +1,123 @@
 <?php
-require_once '../config/cookies.php';
+require_once __DIR__ . '/../config/app.php';
 
-$usuario = exigirLogin();
-$ehLojista = $usuario['tipo'] === 'lojista';
-$mensagemCarrinho = '';
+// O cardápio é público: visitantes veem, mas só cliente logado adiciona à sacola.
+$usuario = obterUsuarioLogado();
+$ehCliente = $usuario && $usuario['tipo'] === 'cliente';
+$ehLojista = $usuario && $usuario['tipo'] === 'lojista';
 
-if (!$ehLojista && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'adicionar_carrinho') {
-  $produtoId = (int)($_POST['produto_id'] ?? 0);
-  $restauranteIdPost = (int)($_POST['restaurante_id'] ?? 0);
-  $produto = buscarProdutoPorId($produtoId);
-
-  if ($produto && (int)$produto['restaurante_id'] === $restauranteIdPost) {
-    $carrinho = lerCarrinhoUsuario($usuario['id']);
-
-    //se tiver uma sacola e adicionar produto de outro restaurante, cria uma sacola nova
-    if (!empty($carrinho) && (int)($carrinho[0]['restaurante_id'] ?? 0) !== $restauranteIdPost) {
-      $carrinho = [];
-    }
-
-    $encontrado = false;
-    foreach ($carrinho as &$item) {
-      if ((int)$item['id'] === $produtoId) {
-        $item['quantidade'] = (int)$item['quantidade'] + 1;
-        $encontrado = true;
-        break;
-      }
-    }
-    unset($item);
-
-    if (!$encontrado) {
-      $carrinho[] = [
-        'id' => (int)$produto['id'],
-        'restaurante_id' => $restauranteIdPost,
-        'nome' => $produto['nome'],
-        'preco' => (float)$produto['preco'],
-        'imagem' => $produto['imagem'] ?? '',
-        'quantidade' => 1
-      ];
-    }
-
-    salvarCarrinhoUsuario($usuario['id'], $carrinho);
-    header('Location: cardapio.php?id=' . $restauranteIdPost . '&adicionado=1');
-    exit;
-  }
-}
-
-if (isset($_GET['adicionado']) && $_GET['adicionado'] === '1') {
-  $mensagemCarrinho = 'Item adicionado à sua sacola!';
-}
-
-if ($ehLojista) {
-  $minhaLoja = buscarRestaurantePorEmail($usuario['email']);
-
-  if (!$minhaLoja) {
-    header('Location: cadastrar_restaurante.php');
-    exit;
-  }
-
-  $idSolicitado = isset($_GET['id']) ? (int)$_GET['id'] : 0;
-  if ($idSolicitado !== (int)$minhaLoja['id']) {
-    header('Location: cardapio.php?id=' . (int)$minhaLoja['id']);
-    exit;
-  }
-
-  $restaurante = $minhaLoja;
-} else {
-  $restauranteId = isset($_GET['id']) ? (int)$_GET['id'] : 0;
-  $restaurante = $restauranteId > 0 ? buscarRestaurantePorId($restauranteId) : null;
-}
-
-$qtdCarrinho = !$ehLojista ? contarItensCarrinho($usuario['id']) : 0;
-
-$produtosPorCategoria = [];
-$listaRestaurantes = [];
+$restauranteId = (int)($_GET['id_restaurante'] ?? $_POST['restaurante_id'] ?? 0);
+$restaurante = $restauranteId > 0 ? restauranteBuscarPorId($restauranteId) : null;
 
 if (!$restaurante) {
-  $listaRestaurantes = lerDadosCookie('delivery_restaurantes');
-} else {
-  $todosProdutos = lerDadosCookie('delivery_produtos');
-
-  $produtos = array_values(array_filter($todosProdutos, function ($prod) use ($restaurante) {
-    return (int)$prod['restaurante_id'] === (int)$restaurante['id'];
-  }));
-
-  usort($produtos, function ($a, $b) {
-    $cmpCat = strcmp($a['categoria'], $b['categoria']);
-    return $cmpCat !== 0 ? $cmpCat : strcmp($a['nome'], $b['nome']);
-  });
-
-  foreach ($produtos as $prod) {
-    $cat = !empty($prod['categoria']) ? $prod['categoria'] : 'Outros';
-    $produtosPorCategoria[$cat][] = $prod;
-  }
+  redirecionar('../index.php');
 }
+
+$urlCardapio = 'cardapio.php?id_restaurante=' . (int)$restaurante['id'];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'adicionar_carrinho') {
+  if (!$ehCliente) {
+    redirecionar('login.php');
+  }
+
+  $produto = produtoBuscar((int)($_POST['produto_id'] ?? 0));
+
+  if ($produto && (int)$produto['restaurante_id'] === (int)$restaurante['id']) {
+    // se a sacola era de outro restaurante, ela é substituída
+    $substituiu = carrinhoAdicionar($produto);
+    redirecionar($urlCardapio . '&adicionado=' . ($substituiu ? '2' : '1'));
+  }
+
+  redirecionar($urlCardapio);
+}
+
+$mensagemCarrinho = '';
+if (($_GET['adicionado'] ?? '') === '1') {
+  $mensagemCarrinho = 'Item adicionado à sua sacola!';
+} elseif (($_GET['adicionado'] ?? '') === '2') {
+  $mensagemCarrinho = 'Item adicionado! A sacola anterior era de outro restaurante e foi substituída.';
+}
+
+$raiz = '../';
+$produtosPorCategoria = agruparPorCategoria(produtosDoRestaurante($restaurante['id']));
+
+$tituloPagina = $restaurante['nome'] . ' | Cardápio';
+$topbar = $ehLojista ? 'VISUALIZAÇÃO DO CARDÁPIO (MODO LOJISTA)' : 'CARDÁPIO — ' . strtoupper($restaurante['nome']);
+require __DIR__ . '/../includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="pt-br">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><?php echo $restaurante ? htmlspecialchars($restaurante['nome']) . ' | Cardápio' : 'Restaurantes | Delivery'; ?></title>
-
-  <link rel="stylesheet" href="../css/variables.css">
-  <link rel="stylesheet" href="../css/stylesheet.css">
-</head>
-<body>
-
-  <div class="topbar">
-    <?php echo $ehLojista ? 'VISUALIZAÇÃO DA SUA LOJA (MODO LOJISTA)' : 'ESCOLHA UM RESTAURANTE PARA VER O CARDÁPIO'; ?>
-  </div>
-
-  <header>
-    <div class="logo">
-      <a href="<?php echo $ehLojista ? 'gerenciar_cardapio.php' : 'cardapio.php'; ?>">DELIVERY</a>
-    </div>
-
-    <div class="header-actions">
-      <span class="user-tag">
-        <?php echo $ehLojista ? 'Lojista' : 'Cliente'; ?>: <?php echo htmlspecialchars($usuario['nome']); ?>
-      </span>
-
-      <?php if (!$ehLojista): ?>
-        <a href="carrinho.php" class="btn-header">Sacola (<?php echo $qtdCarrinho; ?>)</a>
-      <?php endif; ?>
-
-      <?php if ($ehLojista): ?>
-        <a href="gerenciar_cardapio.php" class="btn-header">Voltar ao Painel</a>
-      <?php elseif ($restaurante): ?>
-        <a href="cardapio.php" class="btn-header">Todas as Lojas</a>
-      <?php endif; ?>
-
-      <a href="login.php?sair=1" class="btn-header">Sair</a>
-    </div>
-  </header>
 
   <main class="container">
 
     <?php if ($mensagemCarrinho !== ''): ?>
       <p class="msg msg-success">
-        <?php echo htmlspecialchars($mensagemCarrinho); ?>
+        <?php echo e($mensagemCarrinho); ?>
         <a href="carrinho.php" style="text-decoration: underline; font-weight: bold; margin-left: 8px;">Ver Sacola →</a>
       </p>
     <?php endif; ?>
 
-    <?php if (!$restaurante): ?>
-      <!-- restaurantes disponiveis -->
-      <section>
-        <h1 class="section-title">Restaurantes Disponíveis</h1>
+    <section class="store-banner">
+      <?php if (!empty($restaurante['imagem'])): ?>
+        <img src="<?php echo e(urlImagem($restaurante['imagem'], $raiz)); ?>" alt="<?php echo e($restaurante['nome']); ?>" class="store-logo">
+      <?php endif; ?>
 
-        <?php if (empty($listaRestaurantes)): ?>
-          <p class="empty-text">Nenhuma loja foi criada ainda.</p>
-        <?php else: ?>
+      <div>
+        <h1><?php echo e($restaurante['nome']); ?></h1>
+        <p>
+          <?php echo e($restaurante['categoria']); ?> •
+          Taxa de entrega: <strong><?php echo e(textoTaxa($restaurante['taxa_entrega'])); ?></strong>
+        </p>
+      </div>
+    </section>
+
+    <?php if (!empty($produtosPorCategoria)): ?>
+      <nav class="category-tabs">
+        <?php foreach (array_keys($produtosPorCategoria) as $nomeCategoria): ?>
+          <a href="#cat-<?php echo md5($nomeCategoria); ?>"><?php echo e($nomeCategoria); ?></a>
+        <?php endforeach; ?>
+      </nav>
+    <?php endif; ?>
+
+    <?php if (empty($produtosPorCategoria)): ?>
+      <p class="empty-text">Este restaurante ainda não cadastrou itens no cardápio.</p>
+    <?php else: ?>
+      <?php foreach ($produtosPorCategoria as $nomeCategoria => $itensCategoria): ?>
+        <section class="menu-section" id="cat-<?php echo md5($nomeCategoria); ?>">
+          <h2 class="section-title"><?php echo e($nomeCategoria); ?></h2>
+
           <div class="product-grid">
-            <?php foreach ($listaRestaurantes as $loja): ?>
+            <?php foreach ($itensCategoria as $prod): ?>
               <div class="product-card">
-                <?php if (!empty($loja['imagem'])): ?>
-                  <img src="<?php echo htmlspecialchars($loja['imagem']); ?>" alt="<?php echo htmlspecialchars($loja['nome']); ?>">
+                <?php if (!empty($prod['imagem'])): ?>
+                  <img src="<?php echo e(urlImagem($prod['imagem'], $raiz)); ?>" alt="<?php echo e($prod['nome']); ?>">
                 <?php else: ?>
-                  <div class="card-no-img">Sem imagem</div>
+                  <div class="card-no-img">Sem foto</div>
                 <?php endif; ?>
 
-                <h3><?php echo htmlspecialchars($loja['nome']); ?></h3>
-                <p class="item-desc">
-                  <?php echo htmlspecialchars($loja['categoria']); ?> •
-                  Entrega: <?php echo (float)$loja['taxa_entrega'] > 0 ? 'R$ ' . number_format((float)$loja['taxa_entrega'], 2, ',', '.') : 'Grátis'; ?>
-                </p>
+                <h3><?php echo e($prod['nome']); ?></h3>
 
-                <div style="margin-top: auto; padding-top: 14px;">
-                  <a href="cardapio.php?id=<?php echo (int)$loja['id']; ?>" class="btn-primary" style="display: block;">VER CARDÁPIO</a>
-                </div>
+                <?php if (!empty($prod['descricao'])): ?>
+                  <p class="item-desc"><?php echo e($prod['descricao']); ?></p>
+                <?php endif; ?>
+
+                <p class="price"><?php echo moeda($prod['preco']); ?></p>
+
+                <?php if ($ehCliente): ?>
+                  <form method="POST" style="margin-top: 12px;">
+                    <input type="hidden" name="acao" value="adicionar_carrinho">
+                    <input type="hidden" name="produto_id" value="<?php echo (int)$prod['id']; ?>">
+                    <input type="hidden" name="restaurante_id" value="<?php echo (int)$restaurante['id']; ?>">
+                    <button type="submit" class="btn-primary">ADICIONAR À SACOLA</button>
+                  </form>
+                <?php elseif (!$ehLojista): ?>
+                  <a href="login.php" class="btn-primary" style="display: block; margin-top: 12px; text-align: center;">ENTRE PARA PEDIR</a>
+                <?php endif; ?>
               </div>
             <?php endforeach; ?>
           </div>
-        <?php endif; ?>
-      </section>
-
-    <?php else: ?>
-      <!-- cardápio do restaurante -->
-      <section class="store-banner">
-        <?php if (!empty($restaurante['imagem'])): ?>
-          <img src="<?php echo htmlspecialchars($restaurante['imagem']); ?>" alt="<?php echo htmlspecialchars($restaurante['nome']); ?>" class="store-logo">
-        <?php endif; ?>
-
-        <div>
-          <h1><?php echo htmlspecialchars($restaurante['nome']); ?></h1>
-          <p>
-            <?php echo htmlspecialchars($restaurante['categoria']); ?> •
-            Taxa de entrega:
-            <strong>
-              <?php echo (float)$restaurante['taxa_entrega'] > 0 ? 'R$ ' . number_format((float)$restaurante['taxa_entrega'], 2, ',', '.') : 'Grátis'; ?>
-            </strong>
-          </p>
-        </div>
-      </section>
-
-      <?php if (!empty($produtosPorCategoria)): ?>
-        <nav class="category-tabs">
-          <?php foreach (array_keys($produtosPorCategoria) as $nomeCategoria): ?>
-            <a href="#cat-<?php echo md5($nomeCategoria); ?>"><?php echo htmlspecialchars($nomeCategoria); ?></a>
-          <?php endforeach; ?>
-        </nav>
-      <?php endif; ?>
-
-      <?php if (empty($produtosPorCategoria)): ?>
-        <p class="empty-text">Este restaurante ainda não cadastrou itens no cardápio.</p>
-      <?php else: ?>
-        <?php foreach ($produtosPorCategoria as $nomeCategoria => $itensCategoria): ?>
-          <section class="menu-section" id="cat-<?php echo md5($nomeCategoria); ?>">
-            <h2 class="section-title"><?php echo htmlspecialchars($nomeCategoria); ?></h2>
-
-            <div class="product-grid">
-              <?php foreach ($itensCategoria as $prod): ?>
-                <div class="product-card">
-                  <?php if (!empty($prod['imagem'])): ?>
-                    <img src="<?php echo htmlspecialchars($prod['imagem']); ?>" alt="<?php echo htmlspecialchars($prod['nome']); ?>">
-                  <?php else: ?>
-                    <div class="card-no-img">Sem foto</div>
-                  <?php endif; ?>
-
-                  <h3><?php echo htmlspecialchars($prod['nome']); ?></h3>
-
-                  <?php if (!empty($prod['descricao'])): ?>
-                    <p class="item-desc"><?php echo htmlspecialchars($prod['descricao']); ?></p>
-                  <?php endif; ?>
-
-                  <p class="price">R$ <?php echo number_format((float)$prod['preco'], 2, ',', '.'); ?></p>
-
-                  <?php if (!$ehLojista): ?>
-                    <form method="POST" style="margin-top: 12px;">
-                      <input type="hidden" name="acao" value="adicionar_carrinho">
-                      <input type="hidden" name="produto_id" value="<?php echo (int)$prod['id']; ?>">
-                      <input type="hidden" name="restaurante_id" value="<?php echo (int)$restaurante['id']; ?>">
-                      <button type="submit" class="btn-primary">ADICIONAR À SACOLA</button>
-                    </form>
-                  <?php endif; ?>
-                </div>
-              <?php endforeach; ?>
-            </div>
-          </section>
-        <?php endforeach; ?>
-      <?php endif; ?>
-
+        </section>
+      <?php endforeach; ?>
     <?php endif; ?>
 
   </main>
-</body>
-</html>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>

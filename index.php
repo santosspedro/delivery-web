@@ -1,55 +1,27 @@
 <?php
-require_once 'config/vitrine.php';
+require_once __DIR__ . '/config/app.php';
 
 $usuario = obterUsuarioLogado();
 
-//lojista continua indo direto para o painel.
+// lojista continua indo direto para o painel.
 if ($usuario && $usuario['tipo'] === 'lojista') {
-  header('Location: pages/gerenciar_cardapio.php');
-  exit;
+  redirecionar('pages/gerenciar_cardapio.php');
 }
 
-//visitantes e clientes veem a vitrine pública.
-$ehCliente = $usuario && $usuario['tipo'] === 'cliente';
-$qtdCarrinho = $ehCliente ? contarItensCarrinho($usuario['id']) : 0;
-
+// visitantes e clientes veem a vitrine pública.
 $busca = vitrineLerParametro('q');
 $categoriaSelecionada = vitrineLerParametro('categoria');
 
-$todosRestaurantes = vitrineListarRestaurantes();
+$todosRestaurantes = restaurantesListar();
 $categorias = vitrineCategorias($todosRestaurantes);
 $restaurantes = vitrineFiltrar($todosRestaurantes, $busca, $categoriaSelecionada);
 
-$filtrando = $busca !== '' || $categoriaSelecionada !== '';
+$raiz = '';
+$tituloPagina = 'Restaurantes | Delivery';
+$topbar = 'PEÇA DOS MELHORES RESTAURANTES DA SUA REGIÃO';
+$cssExtras = ['vitrine.css'];
+require __DIR__ . '/includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="pt-br">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Restaurantes | Delivery</title>
-
-  <link rel="stylesheet" href="css/variables.css">
-  <link rel="stylesheet" href="css/stylesheet.css">
-  <link rel="stylesheet" href="css/vitrine.css">
-</head>
-<body>
-
-  <div class="topbar">PEÇA DOS MELHORES RESTAURANTES DA SUA REGIÃO</div>
-
-  <header>
-    <div class="logo"><a href="index.php">DELIVERY</a></div>
-
-    <div class="header-actions">
-      <?php if ($ehCliente): ?>
-        <span class="user-tag">Cliente: <?php echo vitrineEscapar($usuario['nome']); ?></span>
-        <a href="pages/carrinho.php" class="btn-header">Sacola (<?php echo (int)$qtdCarrinho; ?>)</a>
-        <a href="pages/login.php?sair=1" class="btn-header">Sair</a>
-      <?php else: ?>
-        <a href="pages/login.php" class="btn-header">Entrar / Criar conta</a>
-      <?php endif; ?>
-    </div>
-  </header>
 
   <main class="container">
 
@@ -61,17 +33,17 @@ $filtrando = $busca !== '' || $categoriaSelecionada !== '';
         <input
           type="search"
           name="q"
-          value="<?php echo vitrineEscapar($busca); ?>"
+          value="<?php echo e($busca); ?>"
           maxlength="<?php echo VITRINE_LIMITE_TEXTO; ?>"
           placeholder="Buscar restaurante pelo nome..."
           aria-label="Buscar restaurante pelo nome"
         >
         <?php if ($categoriaSelecionada !== ''): ?>
-          <input type="hidden" name="categoria" value="<?php echo vitrineEscapar($categoriaSelecionada); ?>">
+          <input type="hidden" name="categoria" value="<?php echo e($categoriaSelecionada); ?>">
         <?php endif; ?>
         <button type="submit" class="btn-primary">BUSCAR</button>
         <?php if ($busca !== ''): ?>
-          <a href="<?php echo vitrineEscapar(vitrineUrl('', $categoriaSelecionada)); ?>" class="btn-limpar">Limpar busca</a>
+          <a href="<?php echo e(vitrineUrl('', $categoriaSelecionada)); ?>" class="btn-limpar">Limpar busca</a>
         <?php endif; ?>
       </form>
     </section>
@@ -79,7 +51,7 @@ $filtrando = $busca !== '' || $categoriaSelecionada !== '';
     <?php if (!empty($categorias)): ?>
       <nav class="vitrine-categorias" aria-label="Categorias">
         <a
-          href="<?php echo vitrineEscapar(vitrineUrl($busca, '')); ?>"
+          href="<?php echo e(vitrineUrl($busca, '')); ?>"
           class="vitrine-categoria <?php echo $categoriaSelecionada === '' ? 'ativa' : ''; ?>"
         >
           Todos
@@ -89,10 +61,10 @@ $filtrando = $busca !== '' || $categoriaSelecionada !== '';
         <?php foreach ($categorias as $categoria): ?>
           <?php $ativa = vitrineMinusculo($categoria['nome']) === vitrineMinusculo($categoriaSelecionada); ?>
           <a
-            href="<?php echo vitrineEscapar(vitrineUrl($busca, $categoria['nome'])); ?>"
+            href="<?php echo e(vitrineUrl($busca, $categoria['nome'])); ?>"
             class="vitrine-categoria <?php echo $ativa ? 'ativa' : ''; ?>"
           >
-            <?php echo vitrineEscapar($categoria['nome']); ?>
+            <?php echo e($categoria['nome']); ?>
             <small><?php echo (int)$categoria['quantidade']; ?></small>
           </a>
         <?php endforeach; ?>
@@ -119,22 +91,22 @@ $filtrando = $busca !== '' || $categoriaSelecionada !== '';
 
         <div class="product-grid">
           <?php foreach ($restaurantes as $loja): ?>
-            <?php $imagem = vitrineUrlImagem($loja['imagem'] ?? ''); ?>
-            <a href="pages/cardapio.php?id=<?php echo (int)$loja['id']; ?>" class="product-card vitrine-card">
+            <?php $imagem = urlImagem($loja['imagem'], $raiz); ?>
+            <a href="pages/cardapio.php?id_restaurante=<?php echo (int)$loja['id']; ?>" class="product-card vitrine-card">
               <?php if ($imagem !== ''): ?>
-                <img src="<?php echo vitrineEscapar($imagem); ?>" alt="<?php echo vitrineEscapar($loja['nome']); ?>" loading="lazy">
+                <img src="<?php echo e($imagem); ?>" alt="<?php echo e($loja['nome']); ?>" loading="lazy">
               <?php else: ?>
                 <div class="card-no-img">Sem imagem</div>
               <?php endif; ?>
 
               <?php if (!empty($loja['categoria'])): ?>
-                <span class="vitrine-categoria-tag"><?php echo vitrineEscapar($loja['categoria']); ?></span>
+                <span class="vitrine-categoria-tag"><?php echo e($loja['categoria']); ?></span>
               <?php endif; ?>
 
-              <h3><?php echo vitrineEscapar($loja['nome']); ?></h3>
+              <h3><?php echo e($loja['nome']); ?></h3>
 
               <p class="vitrine-taxa">
-                Taxa de entrega: <strong><?php echo vitrineEscapar(vitrineTextoTaxa($loja['taxa_entrega'] ?? 0)); ?></strong>
+                Taxa de entrega: <strong><?php echo e(textoTaxa($loja['taxa_entrega'])); ?></strong>
               </p>
             </a>
           <?php endforeach; ?>
@@ -144,9 +116,4 @@ $filtrando = $busca !== '' || $categoriaSelecionada !== '';
 
   </main>
 
-  <footer class="site-footer">
-    &copy; <?php echo date('Y'); ?> Delivery — Sistema de Delivery Web
-  </footer>
-
-</body>
-</html>
+<?php require __DIR__ . '/includes/footer.php'; ?>

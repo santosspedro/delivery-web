@@ -1,91 +1,54 @@
 <?php
-require_once '../config/cookies.php';
+require_once __DIR__ . '/../config/app.php';
 
 if (isset($_GET['sair'])) {
-  limparCookie('delivery_usuario_logado');
-  header('Location: login.php');
-  exit;
+  sairUsuario();
+  redirecionar('login.php');
 }
 
 $usuarioAtual = obterUsuarioLogado();
 if ($usuarioAtual) {
-  header('Location: ' . ($usuarioAtual['tipo'] === 'lojista' ? 'gerenciar_cardapio.php' : 'cardapio.php'));
-  exit;
+  redirecionar(destinoPosLogin($usuarioAtual['tipo']));
 }
 
-$abaAtiva = $_POST['acao'] ?? 'entrar';
+$abaAtiva = ($_POST['acao'] ?? 'entrar') === 'cadastrar' ? 'cadastrar' : 'entrar';
 $mensagemErro = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-  $acao = $_POST['acao'] ?? 'entrar';
+  $email = strtolower(trim($_POST['email'] ?? ''));
+  $senha = $_POST['senha'] ?? '';
 
-  if ($acao === 'entrar') {
-    $email = strtolower(trim($_POST['email'] ?? ''));
-    $senha = $_POST['senha'] ?? '';
+  if ($abaAtiva === 'entrar') {
     $usuarioEncontrado = buscarUsuarioPorEmail($email);
 
     if (!$usuarioEncontrado || !password_verify($senha, $usuarioEncontrado['senha'])) {
       $mensagemErro = 'E-mail ou senha incorretos.';
     } else {
-      definirUsuarioLogado($usuarioEncontrado);
-      header('Location: ' . ($usuarioEncontrado['tipo'] === 'lojista' ? 'gerenciar_cardapio.php' : 'cardapio.php'));
-      exit;
+      entrarUsuario($usuarioEncontrado['id']);
+      redirecionar(destinoPosLogin($usuarioEncontrado['tipo']));
     }
-  }
-
-  if ($acao === 'cadastrar') {
-    $abaAtiva = 'cadastrar';
+  } else {
     $nome = trim($_POST['nome'] ?? '');
-    $email = strtolower(trim($_POST['email'] ?? ''));
-    $senha = $_POST['senha'] ?? '';
     $tipo = ($_POST['tipo'] ?? '') === 'lojista' ? 'lojista' : 'cliente';
 
-    if ($nome === '' || $email === '' || strlen($senha) < 4) {
+    if ($nome === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($senha) < 4) {
       $mensagemErro = 'Preencha nome, e-mail válido e senha (mínimo 4 caracteres).';
     } elseif (buscarUsuarioPorEmail($email)) {
       $mensagemErro = 'Este e-mail já possui uma conta cadastrada.';
     } else {
-      $consulta = $conexao->prepare(
-        'INSERT INTO usuarios (nome, email, senha, tipo) VALUES (:nome, :email, :senha, :tipo)'
-      );
-      $consulta->execute([
-        'nome' => $nome,
-        'email' => $email,
-        'senha' => password_hash($senha, PASSWORD_DEFAULT),
-        'tipo' => $tipo
-      ]);
-
-      $novoUsuario = [
-        'id' => (int)$conexao->lastInsertId(),
-        'nome' => $nome,
-        'email' => $email,
-        'tipo' => $tipo
-      ];
-      definirUsuarioLogado($novoUsuario);
-
-      header('Location: ' . ($tipo === 'lojista' ? 'cadastrar_restaurante.php' : 'cardapio.php'));
-      exit;
+      entrarUsuario(criarUsuario($nome, $email, $senha, $tipo));
+      redirecionar($tipo === 'lojista' ? 'cadastrar_restaurante.php' : destinoPosLogin($tipo));
     }
   }
 }
+
+$raiz = '../';
+$tituloPagina = 'Acesso | Delivery';
+$topbar = 'SISTEMA DE DELIVERY';
+$usuario = null;
+$mostrarNav = false;
+require __DIR__ . '/../includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="pt-br">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Acesso | Delivery</title>
-
-  <link rel="stylesheet" href="../css/variables.css">
-  <link rel="stylesheet" href="../css/stylesheet.css">
-</head>
-<body>
-
-  <div class="topbar">SISTEMA DE DELIVERY</div>
-
-  <header>
-    <div class="logo">DELIVERY</div>
-  </header>
 
   <main class="container container-sm">
     <section class="panel-box">
@@ -99,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </div>
 
       <?php if ($mensagemErro !== ''): ?>
-        <p class="msg msg-error"><?php echo htmlspecialchars($mensagemErro); ?></p>
+        <p class="msg msg-error"><?php echo e($mensagemErro); ?></p>
       <?php endif; ?>
 
       <!-- ENTRAR -->
@@ -177,5 +140,4 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
   </script>
 
-</body>
-</html>
+<?php require __DIR__ . '/../includes/footer.php'; ?>
