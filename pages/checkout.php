@@ -245,6 +245,7 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
         <div class="modal-form-group">
           <label class="modal-form-label">CEP</label>
           <input class="modal-form-input" type="text" id="addr-cep" placeholder="00000-000" maxlength="9">
+          <small id="cep-status" style="display:block; margin-top:4px; font-size:12px;"></small>
         </div>
         <div class="modal-form-group">
           <label class="modal-form-label">Logradouro (Rua/Avenida)</label>
@@ -281,6 +282,9 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
     const cookieCarrinhoNome = <?php echo json_encode($nomeCookieCarrinho); ?>;
     let itensCarrinho = <?php echo json_encode(array_values($carrinho), JSON_UNESCAPED_UNICODE); ?>;
 
+    let enderecosCadastrados = [];
+    let enderecoSelecionadoIdx = -1;
+
     const cardNumberInput = document.getElementById('card-number');
     const cardNameInput = document.getElementById('card-name');
     const cardExpiryInput = document.getElementById('card-expiry');
@@ -288,6 +292,10 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
     const previewNumber = document.getElementById('preview-number');
     const previewName = document.getElementById('preview-name');
     const previewExpiry = document.getElementById('preview-expiry');
+
+    const cepInput = document.getElementById('addr-cep');
+    const cepStatus = document.getElementById('cep-status');
+    let ultimoCepConsultado = '';
 
     function sincronizarCookieCarrinho() {
       const maxAge = 86400 * 30;
@@ -303,6 +311,88 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
       const div = document.createElement('div');
       div.textContent = text;
       return div.innerHTML;
+    }
+
+    function setCepStatus(mensagem, cor = '#666') {
+      if (!cepStatus) return;
+      cepStatus.textContent = mensagem;
+      cepStatus.style.color = cor;
+    }
+
+    function preencherCamposEndereco(dados) {
+      const streetEl = document.getElementById('addr-street');
+      const bairroEl = document.getElementById('addr-bairro');
+      const cityEl = document.getElementById('addr-city');
+      const stateEl = document.getElementById('addr-state');
+      const numberEl = document.getElementById('addr-number');
+
+      if (dados.logradouro) streetEl.value = dados.logradouro;
+      if (dados.bairro) bairroEl.value = dados.bairro;
+      if (dados.localidade) cityEl.value = dados.localidade;
+      if (dados.uf) stateEl.value = dados.uf.toUpperCase();
+
+      if (dados.logradouro) {
+        numberEl.focus();
+      } else {
+        streetEl.focus();
+      }
+    }
+
+    async function buscarCep(cepBruto) {
+      const cepLimpo = cepBruto.replace(/\D/g, '');
+
+      if (cepLimpo.length !== 8) {
+        setCepStatus('');
+        return;
+      }
+
+      if (cepLimpo === ultimoCepConsultado) {
+        return;
+      }
+
+      ultimoCepConsultado = cepLimpo;
+      setCepStatus('Buscando CEP...', '#555');
+
+      try {
+        const response = await fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`);
+        if (!response.ok) {
+          throw new Error('Falha na requisição');
+        }
+
+        const data = await response.json();
+
+        if (data.erro) {
+          setCepStatus('CEP não encontrado. Preencha o endereço manualmente.', '#c0392b');
+          return;
+        }
+
+        preencherCamposEndereco(data);
+        setCepStatus('Endereço preenchido automaticamente.', '#1e8449');
+      } catch (error) {
+        setCepStatus('Não foi possível consultar o CEP agora. Preencha manualmente.', '#c0392b');
+      }
+    }
+
+    if (cepInput) {
+      cepInput.addEventListener('input', (e) => {
+        let digitos = e.target.value.replace(/\D/g, '').substring(0, 8);
+        if (digitos.length > 5) {
+          digitos = digitos.substring(0, 5) + '-' + digitos.substring(5);
+        }
+        e.target.value = digitos;
+
+        const apenasNumeros = digitos.replace(/\D/g, '');
+        if (apenasNumeros.length === 8) {
+          buscarCep(apenasNumeros);
+        } else {
+          ultimoCepConsultado = '';
+          setCepStatus('');
+        }
+      });
+
+      cepInput.addEventListener('blur', (e) => {
+        buscarCep(e.target.value);
+      });
     }
 
     function renderCart() {
@@ -377,20 +467,6 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
       currentStep = step;
     }
 
-    function validarEnvioCheckout() {
-      if (!itensCarrinho || itensCarrinho.length === 0) {
-        alert('Sua sacola está vazia.');
-        goToStep(1);
-        return false;
-      }
-      if (!document.getElementById('hidden-street').value) {
-        alert('Cadastre um endereço de entrega antes de finalizar o pedido.');
-        goToStep(2);
-        return false;
-      }
-      return true;
-    }
-
     function changeQty(index, amount) {
       itensCarrinho[index].quantidade += amount;
       if (itensCarrinho[index].quantidade < 1) {
@@ -404,7 +480,66 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
       renderCart();
     }
 
+    function aplicarEnderecoNosInputs(addr) {
+      document.getElementById('hidden-alias').value = addr.alias;
+      document.getElementById('hidden-cep').value = addr.cep;
+      document.getElementById('hidden-street').value = addr.street;
+      document.getElementById('hidden-number').value = addr.number;
+      document.getElementById('hidden-bairro').value = addr.bairro;
+      document.getElementById('hidden-city').value = addr.city;
+      document.getElementById('hidden-state').value = addr.state;
+    }
+
+    function selecionarEndereco(idx) {
+      if (!enderecosCadastrados[idx]) return;
+      enderecoSelecionadoIdx = idx;
+      aplicarEnderecoNosInputs(enderecosCadastrados[idx]);
+      renderEnderecos();
+    }
+
+    function renderEnderecos() {
+      const addressList = document.getElementById('address-list');
+      if (!addressList) return;
+
+      if (enderecosCadastrados.length === 0) {
+        addressList.innerHTML = '';
+        document.getElementById('shipping-section').style.display = 'none';
+        document.getElementById('btn-continue-payment').style.display = 'none';
+        return;
+      }
+
+      addressList.innerHTML = enderecosCadastrados.map((addr, idx) => {
+        const selecionada = idx === enderecoSelecionadoIdx ? 'selected' : '';
+        return `
+          <div class="address-card ${selecionada}" onclick="selecionarEndereco(${idx})" style="cursor: pointer;">
+            <div class="address-radio"></div>
+            <div class="address-text">
+              <div class="address-name">${escapeHtml(addr.alias)}</div>
+              <div class="address-line">${escapeHtml(addr.street)}, ${escapeHtml(addr.number)} - ${escapeHtml(addr.bairro)}</div>
+              <div class="address-line">${escapeHtml(addr.city)} / ${escapeHtml(addr.state)} • CEP ${escapeHtml(addr.cep)}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('shipping-section').style.display = 'block';
+      document.getElementById('btn-continue-payment').style.display = 'block';
+    }
+
+    function limparCamposModalEndereco() {
+      document.getElementById('addr-alias').value = '';
+      document.getElementById('addr-cep').value = '';
+      document.getElementById('addr-street').value = '';
+      document.getElementById('addr-number').value = '';
+      document.getElementById('addr-bairro').value = '';
+      document.getElementById('addr-city').value = '';
+      document.getElementById('addr-state').value = '';
+      ultimoCepConsultado = '';
+      setCepStatus('');
+    }
+
     function openModal() {
+      limparCamposModalEndereco();
       document.getElementById('modal-address').classList.add('open');
     }
 
@@ -426,27 +561,12 @@ $nomeCookieCarrinho = nomeCookieCarrinho($usuario['id']);
         return;
       }
 
-      document.getElementById('hidden-alias').value = alias;
-      document.getElementById('hidden-cep').value = cep;
-      document.getElementById('hidden-street').value = street;
-      document.getElementById('hidden-number').value = number;
-      document.getElementById('hidden-bairro').value = bairro;
-      document.getElementById('hidden-city').value = city;
-      document.getElementById('hidden-state').value = state;
+      const novoEndereco = { alias, cep, street, number, bairro, city, state };
+      enderecosCadastrados.push(novoEndereco);
+      enderecoSelecionadoIdx = enderecosCadastrados.length - 1;
 
-      document.getElementById('address-list').innerHTML = `
-        <div class="address-card selected">
-          <div class="address-radio"></div>
-          <div class="address-text">
-            <div class="address-name">${escapeHtml(alias)}</div>
-            <div class="address-line">${escapeHtml(street)}, ${escapeHtml(number)} - ${escapeHtml(bairro)}</div>
-            <div class="address-line">${escapeHtml(city)} / ${escapeHtml(state)} • CEP ${escapeHtml(cep)}</div>
-          </div>
-        </div>
-      `;
-
-      document.getElementById('shipping-section').style.display = 'block';
-      document.getElementById('btn-continue-payment').style.display = 'block';
+      aplicarEnderecoNosInputs(novoEndereco);
+      renderEnderecos();
       closeModal();
     }
 
