@@ -1,13 +1,14 @@
 <?php
 
 $host = 'localhost';
+$porta = 3307;
 $banco = 'delivery_web';
 $usuario = 'root';
 $senha = '';
 
 try {
   $conexao = new PDO(
-    "mysql:host=$host;dbname=$banco;charset=utf8mb4",
+    "mysql:host=$host;port=$porta;dbname=$banco;charset=utf8mb4",
     $usuario,
     $senha
   );
