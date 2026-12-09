@@ -17,31 +17,26 @@ const PEDIDOS_STATUS_ROTULOS = [
   'cancelado'         => 'Cancelado'
 ];
 
-/* Minutos desde a criação do pedido para cada etapa da simulação (bom para demonstrar). */
 const PEDIDOS_SIMULACAO_MINUTOS = [
   'em_preparo'        => 1,
   'saiu_para_entrega' => 3,
   'entregue'          => 6
 ];
 
-/* Mesmos valores usados em checkout.php / sucesso.php. */
 const PEDIDOS_FORMAS_PAGAMENTO = [
   'card' => 'Cartão de Crédito',
   'pix'  => 'Pix',
   'cash' => 'Dinheiro'
 ];
 
-/** Escapa texto para exibir em HTML. */
 function pedidosEscapar($texto) {
   return htmlspecialchars((string)$texto, ENT_QUOTES, 'UTF-8');
 }
 
-/** 12.5 -> "R$ 12,50" */
 function pedidosMoeda($valor) {
   return 'R$ ' . number_format((float)$valor, 2, ',', '.');
 }
 
-/** Pedidos do usuário, do mais novo para o mais antigo. */
 function pedidosDoUsuario($usuarioId) {
   $lista = array_filter(lerDadosCookie('delivery_pedidos'), function ($pedido) use ($usuarioId) {
     return is_array($pedido)
@@ -56,7 +51,6 @@ function pedidosDoUsuario($usuarioId) {
   return array_values($lista);
 }
 
-/** Um pedido do usuário pelo id, ou null (impede ver/usar pedido de outra pessoa). */
 function pedidosBuscarDoUsuario($usuarioId, $pedidoId) {
   foreach (pedidosDoUsuario($usuarioId) as $pedido) {
     if ((int)$pedido['id'] === (int)$pedidoId) {
@@ -66,16 +60,11 @@ function pedidosBuscarDoUsuario($usuarioId, $pedidoId) {
 
   return null;
 }
-
-/** Lê o campo criado_em ("d/m/Y H:i", como salvar_pedido.php grava). Retorna DateTime ou null. */
 function pedidosDataCriacao($pedido) {
   $data = DateTime::createFromFormat('d/m/Y H:i', (string)($pedido['criado_em'] ?? ''));
   return $data ? $data : null;
 }
 
-/* ------------------------------------------------------------------ status */
-
-/** Define o status de um pedido (use no painel do lojista). Retorna false se o status for inválido. */
 function pedidosDefinirStatus($pedidoId, $status) {
   if (!array_key_exists($status, PEDIDOS_STATUS_ROTULOS)) {
     return false;
@@ -100,7 +89,6 @@ function pedidosDefinirStatus($pedidoId, $status) {
   return true;
 }
 
-/** Status atual do pedido: o definido pelo lojista, ou o simulado pelo tempo. */
 function pedidosStatus($pedido) {
   foreach (lerDadosCookie('delivery_status_pedidos') as $registro) {
     $status = $registro['status'] ?? '';
@@ -126,18 +114,16 @@ function pedidosStatus($pedido) {
   return $status;
 }
 
-/** Pedido ainda não terminou (nem foi cancelado). */
 function pedidosEmAndamento($status) {
   return $status !== 'entregue' && $status !== 'cancelado';
 }
 
-/** Etiqueta colorida do status, pronta para imprimir. */
 function pedidosBadgeStatus($status) {
   $rotulo = PEDIDOS_STATUS_ROTULOS[$status] ?? $status;
   return '<span class="badge-status status-' . pedidosEscapar($status) . '">' . pedidosEscapar($rotulo) . '</span>';
 }
 
-/** Hora prevista de chegada (simulada), ex.: "20:15". Vazio se não der para calcular. */
+/*hora prevista de chegada (simulada)*/
 function pedidosPrevisaoChegada($pedido) {
   $data = pedidosDataCriacao($pedido);
   if ($data === null) {
@@ -148,15 +134,13 @@ function pedidosPrevisaoChegada($pedido) {
   return $data->format('H:i');
 }
 
-/** Nome fictício do entregador (sempre o mesmo para o mesmo pedido). */
+/* Nome fictício do entregador*/
 function pedidosEntregador($pedidoId) {
   $nomes = ['Carlos (moto)', 'Fernanda (bicicleta)', 'Rafael (moto)', 'Juliana (moto)'];
   return $nomes[(int)$pedidoId % count($nomes)];
 }
 
-/* -------------------------------------------------------------- avaliação */
-
-/** Nota (1 a 5) que o usuário deu ao pedido, ou 0 se ainda não avaliou. */
+/* Nota que o usuário deu ao pedido */
 function pedidosNotaDoPedido($usuarioId, $pedidoId) {
   foreach (lerDadosCookie('delivery_avaliacoes_' . (int)$usuarioId) as $avaliacao) {
     if ((int)($avaliacao['pedido_id'] ?? 0) === (int)$pedidoId) {
@@ -167,7 +151,6 @@ function pedidosNotaDoPedido($usuarioId, $pedidoId) {
   return 0;
 }
 
-/** Salva a nota de um pedido (só uma vez por pedido). Retorna false se inválida ou repetida. */
 function pedidosSalvarNota($usuarioId, $pedidoId, $nota) {
   $nota = (int)$nota;
   if ($nota < 1 || $nota > 5 || pedidosNotaDoPedido($usuarioId, $pedidoId) > 0) {
@@ -182,19 +165,12 @@ function pedidosSalvarNota($usuarioId, $pedidoId, $nota) {
   return true;
 }
 
-/** "4 -> ★★★★☆" */
 function pedidosEstrelas($nota) {
   $nota = max(0, min(5, (int)$nota));
   return str_repeat('★', $nota) . str_repeat('☆', 5 - $nota);
 }
 
-/* -------------------------------------------------------- pedir novamente */
-
-/**
- * Monta uma sacola nova com os itens de um pedido antigo, usando nome, preço e imagem
- * ATUAIS do produto. Produtos que não existem mais são descartados.
- * Retorna [sacola, quantidade_de_itens_indisponiveis].
- */
+ /*monta uma sacola nova com os itens de um pedido antigo, usando nome, preço e imagem*/
 function pedidosMontarSacola($pedido) {
   $sacola = [];
   $indisponiveis = 0;
@@ -206,7 +182,6 @@ function pedidosMontarSacola($pedido) {
       $indisponiveis++;
       continue;
     }
-
     $sacola[] = [
       'id' => (int)$produto['id'],
       'restaurante_id' => (int)$produto['restaurante_id'],
@@ -216,6 +191,5 @@ function pedidosMontarSacola($pedido) {
       'quantidade' => max(1, (int)($item['quantidade'] ?? 1))
     ];
   }
-
   return [$sacola, $indisponiveis];
 }

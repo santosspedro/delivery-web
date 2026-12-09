@@ -3,13 +3,13 @@ require_once 'config/vitrine.php';
 
 $usuario = obterUsuarioLogado();
 
-// Lojista continua indo direto para o painel (fluxo original preservado).
+//lojista continua indo direto para o painel.
 if ($usuario && $usuario['tipo'] === 'lojista') {
   header('Location: pages/gerenciar_cardapio.php');
   exit;
 }
 
-// Visitantes e clientes veem a vitrine pública.
+//visitantes e clientes veem a vitrine pública.
 $ehCliente = $usuario && $usuario['tipo'] === 'cliente';
 $qtdCarrinho = $ehCliente ? contarItensCarrinho($usuario['id']) : 0;
 
