@@ -12,7 +12,7 @@ montam o cardápio e acompanham os pedidos recebidos.
 4. Abra `http://localhost/delivery-web/`.
 
 A conexão tenta as portas 3306 e 3307 sozinha (`config/conexao.php`). Se o seu MySQL usa outra porta,
-acrescente-a na lista `$portas`. Requer PHP 7.3 ou superior.
+acrescente-a na lista `$portas`. 
 
 ## Teste rápido do fluxo completo
 
